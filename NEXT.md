@@ -2,6 +2,13 @@
 
 **Next: Stage 8, the weekly family challenge** (needs a check-in first), or one of the small ideas under G4 below, in a fresh session. The factory stages H1 (home screen), H2 (The Order Room) and H3 (The Delivery Route's town look) are all done.
 
+## Hint button in The Delivery Route (done; asked for by the user)
+- **Chosen by the user:** a **Hint** button instead of hints that came by themselves after 3, 5 and 7 misses (the older notes below describe those). A miss now only says where the treat stopped.
+- **How it works:** the 1st tap names a part, the 2nd makes its space glow, the 3rd shows a ghost of the part there. The glow stays until that part is in place, then the next tap starts on the next part. It's in the solo levels, on each relay street and when solving a workshop puzzle, but not in free build, where there's no answer.
+- **Code (`munchamajig.html`):** `hint` replaces `misses`; `nextHint()`, `hintDone()`, `drawHint()`, `giveHint()`.
+- **Tested:** `checkLevels()` `[]`. Following the hints solves all 45 solo levels (from an empty board and from random muddles) and 60 relay streets. Playwright from 320×640 to 1920×1080, and both themes: 8 misses in a row give no hint, no sideways scroll, no errors. Not tried on a real iPad or iPhone.
+- **Proposed (user may tweak):** the wording; Hint sits between Reset and Skip in the same grey-blue; if a part is in the way, the hint says to take it out; if the board already works, it says to press GO; no limit on hints; smaller buttons on phones so all four fit on one row; miss messages still end with "Could a part help it keep going?".
+
 ## Code review fixes (done; asked for by the user)
 - **Chosen by the user:** two facing fans **cancel out** in a space equally far from both, so the treat just falls. Before, the fan put down first won, so the same board could win or loop. A few old boards or share codes that relied on it may stop working.
 - **Fixed:**
