@@ -40,8 +40,8 @@ const LOOKS = {
       [/Box up their treats at/g, "Wrap up their treats in"], [/^Pack them ▶/g, "Wrap them ▶"], [/it gets packed and/g, "it gets wrapped and"],
       [/one at a time with orders\. Each order/g, "one at a time with letters to Santa. Each letter"], [/an earlier order\b/g, "an earlier letter"], [/while they order\b/g, "while they read"], [/shows an order again/g, "shows a letter again"], [/\(up to 8 orders wait\)/g, "(up to 8 gifts wait)"],
       // The Parcel Room: packing is wrapping.
-      [/^Start packing/g, "Start wrapping"], [/Everyone packs a box/g, "Everyone wraps a box"], [/^Pack two boxes/g, "Wrap two boxes"], [/one player packs two/g, "one player wraps two"], [/\bPack these (\d+) parcels/g, "Wrap up these $1 parcels"], [/Please pack all/g, "Please wrap up all"],
-      [/^All packed!/g, "All wrapped!"], [/^Packed with care/g, "Wrapped with care"], [/^Pack more boxes/g, "Wrap more boxes"], [/^Parcels to pack$/g, "Parcels to wrap"], [/\border is waiting for a box/g, "gift is waiting to be wrapped"], [/\borders are waiting for a box/g, "gifts are waiting to be wrapped"],
+      [/^Start packing/g, "Start wrapping"], [/Everyone packs a box/g, "Everyone wraps a box"], [/^Pack a box/g, "Wrap a box"], [/\bpack another/g, "wrap another"], [/one player packs/g, "one player wraps"], [/\bPack these (\d+) parcels/g, "Wrap up these $1 parcels"], [/Please pack all/g, "Please wrap up all"],
+      [/^All packed!/g, "All wrapped!"], [/^Packed with care/g, "Wrapped with care"], [/^Pack more boxes/g, "Wrap more boxes"], [/^Pack another box/g, "Wrap another box"], [/^Parcels to pack$/g, "Parcels to wrap"], [/\border is waiting for a box/g, "gift is waiting to be wrapped"], [/\borders are waiting for a box/g, "gifts are waiting to be wrapped"],
       [/Orders from (.+?) are packed first/g, "Gifts from $1 are wrapped first"], [/they've been packed or not/g, "they've been wrapped or not"],
       // The Delivery Route: Santa brings the gifts to the top of the hill, and the players roll them down.
       [/roll the treats downhill into their bowls/g, "Santa drops each treat off at the top of the hill, and you roll it down into the bowl"], [/^An order from The Letter Room:/g, "A gift from Santa's workshop:"], [/\bAll delivered!/g, "Every letter answered. Merry Christmas!"],
@@ -378,6 +378,7 @@ addEventListener("pageshow", e => { if (e.persisted && savedLook() !== lookKey) 
           <button class="btn" id="again">Empty box</button>
           <button class="btn" id="swap">Different box</button>
           <button class="btn go" id="next" hidden></button>
+          <button class="btn" id="another" hidden>Pack another box</button>
         </div>
       </div>
     </div>
@@ -416,7 +417,7 @@ addEventListener("pageshow", e => { if (e.persisted && savedLook() !== lookKey) 
     <h2 id="gu-title">Grown-ups</h2>
     <div class="opt"><span>Sound<small>Little blips. Off unless you turn it on.</small></span><button id="opt-sound" aria-pressed="false"></button></div>
     <div class="opt"><span>Calmer motion<small>Less moving and flashing.</small></span><button id="opt-calm" aria-pressed="false"></button></div>
-    <p style="text-align:left"><small>Everyone packs a box of their own, in turns from the ⭐ player, then the van is loaded (one player packs two boxes). Parcels fall straight down, so the order they go in matters. Kid boxes are smaller, have eggs and then heavy parcels, and nothing needs turning. Grown-up boxes are bigger, use all four rules, and most parcels can be turned. The rules are checked when the lid closes, and every try is free. Hints start with a nudge, then show a parcel and where it goes. Different box swaps to another one, and the one you left comes back later. Orders from The Order Room are packed first. The Delivery Route delivers them whether they've been packed or not.</small></p>
+    <p style="text-align:left"><small>Everyone packs a box of their own, in turns from the ⭐ player, then the van is loaded (one player packs for their own companion, and chooses after each box: deliver, or pack another, up to five). Parcels fall straight down, so the order they go in matters. Kid boxes are smaller, have eggs and then heavy parcels, and nothing needs turning. Grown-up boxes are bigger, use all four rules, and most parcels can be turned. The rules are checked when the lid closes, and every try is free. Hints start with a nudge, then show a parcel and where it goes. Different box swaps to another one, and the one you left comes back later. Orders from The Order Room are packed first. The Delivery Route delivers them whether they've been packed or not.</small></p>
     <button class="btn go" id="gu-ok">Done</button>
   </div>
 </div>
@@ -1131,8 +1132,10 @@ function chooseBox(level, used) {
 // round: { boxes: [{ level, pz, m, companion, ticket, treat, name }], at }. The box being packed: placed (drops, in order),
 // rots, hints and shut. Orders from The Order Room (its tickets) are packed first; the ticket is marked packed, and stays
 // for The Delivery Route, which doesn't mind either way.
+// With 1 player (asked for by the user) every box is for their own companion, whoever ordered the treat, and the round grows:
+// after each box they deliver, or pack another, until the van is full.
 let players = [], round = null, placed = [], rots = [], hints = 0, shut = false, sel = null, bad = new Set(), tip = null, land = null, drag = null, skipClick = false;
-const boxCount = () => players.length === 1 ? 2 : players.length;
+const VAN_MAX = 5, solo = () => players.length === 1, boxCount = () => solo() ? 1 : players.length;
 const sig = () => players.map(p => p.id + (p.grown ? "g" : "k")).join();
 const packerOf = i => players[i % players.length];
 const cur = () => round.boxes[round.at];
@@ -1146,12 +1149,14 @@ function tickets() {
   const c = read(CAFE_KEY);
   return c && Array.isArray(c.tickets) ? c.tickets.filter(t => t && t.id && t.treat && typeof t.treat === "object" && COMPANION_NAMES[t.companion]) : [];
 }
+const nextBox = i => { const level = packerOf(i).grown ? "grown" : "kid"; return { level, ...chooseBox(level, round.boxes.map(b => b.pz)), companion: null, ticket: null, treat: null, name: null }; };
 // Who each box is for: orders waiting from The Order Room, oldest first, then any companion. Boxes already shut stay as they are.
 function address() {
   const all = tickets(), open = round.boxes.filter((_, i) => i > round.at || (i === round.at && !shut));
   for (const b of open) if (b.ticket && !all.some(t => t.id === b.ticket && !t.packed)) b.ticket = b.treat = b.name = null;
   const free = all.filter(t => !t.packed && !round.boxes.some(b => b.ticket === t.id));
   for (const b of open) if (!b.ticket && free.length) { const t = free.shift(); Object.assign(b, { ticket: t.id, companion: t.companion, treat: t.treat, name: String(t.name || "A treat").slice(0, 32) }); }
+  if (solo()) for (const b of round.boxes) b.companion = players[0].companion;
   for (const b of open) if (!b.companion) {
     const left = Object.keys(COMPANION_NAMES).filter(k => !round.boxes.some(o => o.companion === k));
     b.companion = left[Math.floor(Math.random() * left.length)];
@@ -1159,7 +1164,7 @@ function address() {
 }
 function newRound() {
   round = { boxes: [], at: 0 }; shut = false;
-  for (let i = 0; i < boxCount(); i++) { const level = packerOf(i).grown ? "grown" : "kid"; round.boxes.push({ level, ...chooseBox(level, round.boxes.map(b => b.pz)), companion: null, ticket: null, treat: null, name: null }); }
+  for (let i = 0; i < boxCount(); i++) round.boxes.push(nextBox(i));
   address(); openBox();
 }
 function openBox() {
@@ -1173,7 +1178,9 @@ function save() {
 }
 // Carrying on where you left off: the same players pick up the saved round, with the box as it was.
 function resumeRound() {
-  const s = place().round, n = boxCount();
+  const s = place().round;
+  if (solo() && s && Array.isArray(s.boxes)) s.boxes = s.boxes.slice(0, Math.min(VAN_MAX, (s.at | 0) + 1));   // older saves had a second box waiting
+  const n = solo() && s && Array.isArray(s.boxes) ? s.boxes.length : boxCount();
   if (!s || s.v !== 1 || s.who !== sig() || !Array.isArray(s.boxes) || s.boxes.length !== n || !(Number.isInteger(s.at) && s.at >= 0 && s.at < n)) return false;
   if (!s.boxes.every((b, i) => b && b.level === (packerOf(i).grown ? "grown" : "kid") && PUZZLES[b.level].some(p => p.name === b.pz) && COMPANION_NAMES[b.companion])) return false;
   round = { boxes: s.boxes.map(b => ({ level: b.level, pz: b.pz, m: !!b.m, companion: b.companion, ticket: b.ticket || null, treat: b.treat && typeof b.treat === "object" ? b.treat : null, name: b.name ? String(b.name).slice(0, 32) : null })), at: s.at };
@@ -1185,7 +1192,9 @@ function resumeRound() {
   say(shut ? wellDone() : placed.length ? "Here's your box, just as you left it." : "Tap a parcel, then tap where to drop it. You can drag too.", shut);
   save(); render(); return true;
 }
-const wellDone = () => `Packed with care, ${packerOf(round.at).name}! It's ready to go to the ${COMPANION_NAMES[cur().companion]}.`;
+const vanFull = () => round.boxes.length >= VAN_MAX;
+const wellDone = () => solo() ? `Packed with care, ${players[0].name}! ` + (vanFull() ? "That's the van full. Time to deliver!" : `Deliver ${round.at ? "them" : "it"} now, or pack another box?`)
+  : `Packed with care, ${packerOf(round.at).name}! It's ready to go to the ${COMPANION_NAMES[cur().companion]}.`;
 
 function label(i) { const q = P().parcels[i]; return `${NAME[q.kind]}, ${cellsOf(q.shape, 0).length} spaces${q.up ? ", this way up" : ""}`; }
 function say(t, win) { $("msg").textContent = t; $("msg").classList.toggle("win", !!win); }
@@ -1196,7 +1205,7 @@ function render(fell) {
   root.setProperty("--w", p.w); root.setProperty("--h", p.h);
   $("turn").textContent = `${players.length > 1 && who.star ? "⭐ " : ""}${players.length > 1 ? `${who.name}'s box` : `${who.name}, box ${round.at + 1}`}: ${(LOOK_BOXES[lookKey] || {})[p.name] || p.name}`;
   $("load").innerHTML = round.boxes.map((x, i) => `<span class="slot ${i < round.at || (i === round.at && shut) ? "in" : i === round.at ? "now" : "wait"}">${companionSVG(x.companion)}${i < round.at || (i === round.at && shut) ? "<b>✓</b>" : ""}</span>`).join("");
-  $("load").setAttribute("aria-label", `Box ${round.at + 1} of ${n} for the van`);
+  $("load").setAttribute("aria-label", solo() ? `Box ${round.at + 1} for the van` : `Box ${round.at + 1} of ${n} for the van`);
   const area = p.parcels.reduce((s, q) => s + cellsOf(q.shape, 0).length, 0), spare = p.w * p.h - area;
   const room = spare ? `There'll be ${spare} empty space${spare > 1 ? "s" : ""}.` : "They fill it right up!";
   $("order").innerHTML = companionSVG(b.companion, `The ${comp}`) + (b.treat ? treatSVG(b.treat) : "") +
@@ -1214,7 +1223,8 @@ function render(fell) {
     `<p class="empty">${shut ? "All packed!" : "Every parcel is in. Close the lid!"}</p>`;
   $("turnit").hidden = !p.turn || shut; $("close").hidden = $("hint").hidden = $("again").hidden = $("swap").hidden = shut;
   const last = round.at === n - 1;
-  $("next").hidden = !shut; $("next").textContent = last ? "Load the van ▶" : players.length > 1 ? `Pass to ${packerOf(round.at + 1).name} ▶` : "Next box ▶";
+  $("next").hidden = !shut; $("next").textContent = solo() ? `Deliver ${n > 1 ? "them" : "it"} ▶` : last ? "Load the van ▶" : `Pass to ${packerOf(round.at + 1).name} ▶`;
+  $("another").hidden = !shut || !solo() || vanFull();
   if (fell && !calm()) {
     const el = $("pieces").querySelector(`[data-i="${fell.i}"]`), far = (fell.y + 1) * colWidth();
     el.animate([{ transform: `translateY(${-far}px)`, easing: "ease-in" }, { transform: "none", offset: .75, easing: "ease-out" }, { transform: "translateY(-5px)", offset: .88 }, { transform: "none" }], 180 + 60 * fell.y + 120);
@@ -1334,6 +1344,11 @@ $("next").onclick = () => {
   if (round.at === round.boxes.length - 1) return showVan();
   round.at++; openBox(); scrollTo(0, 0); $("tray").querySelector("button").focus({ preventScroll: true });
 };
+// 1 player: another box for the same van.
+$("another").onclick = () => {
+  round.boxes.push(nextBox(round.boxes.length)); round.at++; shut = false; address(); openBox();
+  scrollTo(0, 0); $("tray").querySelector("button").focus({ preventScroll: true });
+};
 
 // ---- Loading the van ----
 function vanSVG(boxes) {
@@ -1384,11 +1399,12 @@ function sleighSVG(boxes) {
 function showVan() {
   const boxes = round.boxes, names = boxes.map(b => "the " + COMPANION_NAMES[b.companion]), orders = boxes.some(b => b.ticket);
   $("van").innerHTML = vanSVG(boxes);
-  $("van-text").textContent = `Off it goes, with boxes for ${names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0]}. ` + (players.length > 1 ? "Lovely packing, everyone!" : `Lovely packing, ${players[0].name}!`);
+  $("van-text").textContent = `Off it goes, with ${solo() ? (names.length > 1 ? names.length + " boxes" : "a box") + " for " + names[0] : "boxes for " + (names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0])}. ` + (players.length > 1 ? "Lovely packing, everyone!" : `Lovely packing, ${players[0].name}!`);
   const more = tickets().filter(t => !t.packed).length;   // orders that didn't fit in this round
   if (orders) $("van-text").textContent += " Next, The Delivery Route: roll the treats downhill into their bowls.";
   if (more) $("van-text").textContent += ` ${more} more ${more === 1 ? "order is" : "orders are"} waiting for a box.`;
-  $("deliver").textContent = orders ? "Deliver them ▶" : "The Delivery Route ▶";
+  $("deliver").textContent = solo() ? `Deliver ${boxes.length > 1 ? "them" : "it"} ▶` : orders ? "Deliver them ▶" : "The Delivery Route ▶";
+  $("more").textContent = solo() ? "Pack another box" : "Pack more boxes";
   place().round = null; write(PARCEL_KEY, store);
   $("loaded").hidden = false; blip("win"); $("deliver").focus({ preventScroll: true });
 }
@@ -1433,7 +1449,7 @@ $("pl-ok").onclick = () => {
   for (const p of Object.values(draft.players)) if (p && typeof p.name === "string") p.name = p.name.trim();
   if (draft.count > 1 && !playingIds(draft).includes(draft.first)) draft.first = "p1";
   const before = round && sig(); write(SETUP_KEY, draft); $("players").hidden = true; players = loadPlayers();
-  if (before === sig()) { if (shut) say(wellDone(), true); render(); return; }   // only a name or companion changed: keep packing
+  if (before === sig()) { address(); save(); if (shut) say(wellDone(), true); render(); return; }   // only a name or companion changed: keep packing
   if (players.length > 1 || !resumeRound()) newRound();   // somebody on their own carries on where they left off
 };
 $("players-btn").onclick = openPlayers;
@@ -1441,7 +1457,7 @@ $("start-players").onclick = openPlayers;
 
 function showStart() {
   players = loadPlayers();
-  $("start-text").textContent = (players.length > 1 ? "Everyone packs a box, taking turns. " : "Pack two boxes. ") + "Parcels fall straight down, so think about what goes in first! Then the van is loaded and off it goes.";
+  $("start-text").textContent = (players.length > 1 ? "Everyone packs a box, taking turns. " : "Pack a box, then deliver it or pack another. ") + "Parcels fall straight down, so think about what goes in first! Then the van is loaded and off it goes.";
   $("start-list").innerHTML = players.map(p => `<li>${p.star && players.length > 1 ? "⭐ " : ""}<b>${esc(p.name)}</b>: ${p.grown ? "a grown-up box (more rules, and parcels can be turned)" : "a kid box (mind the eggs!)"}</li>`).join("");
   $("start").hidden = false; $("start-go").focus();
 }

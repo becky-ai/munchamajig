@@ -2,6 +2,13 @@
 
 **Next: Stage 8, the weekly family challenge** (needs a check-in first), or one of the small ideas under G4 below, in a fresh session. The factory stages H1 (home screen), H2 (The Order Room) and H3 (The Delivery Route's town look) are all done.
 
+## 1 player: your own companion, one box at a time (done; asked for by the user)
+- **What:** with 1 player, the player's own companion is always the one in the bowl (The Delivery Route and the town picture on the home screen) and the one every box is for in The Parcel Room, whoever ordered the treat. The treat is still the one that was ordered, oldest first.
+- **After each box** there are two buttons: **Deliver it** and **Pack another box** ("Wrap another box" in Santa's workshop). This replaces the fixed two boxes. Boxes share the van until it's full at 5, then only Deliver shows. Teams play as before.
+- **Code:** `parcels.html`: `solo()`, `VAN_MAX`, `nextBox()`, and `address()` sets the companion; an older save's second, unpacked box is dropped. `munchamajig.html`: `deliveryTicket()`. `index.html`: `notes()`. The look block (words) changed in all seven files.
+- **Tested:** `checkLevels()`, `checkOrders()`, `checkCafe()` and `checkParcels(0, 3)` `[]`. Playwright at 320×640, 1180×820 (Santa's workshop) and 1920×1080 (Moon Base Munch): 1 to 5 boxes, reloads, an older save, changing companion, on to The Delivery Route, and a team of 2. No sideways scroll in The Parcel Room, no errors. Not tried on a real iPad or iPhone.
+- **Proposed (user may tweak):** the wording; up to 5 boxes in one van; "2 more after this one" instead of naming who's next. In The Order Room, 1 player still hears orders from different companions (that's the memory game), so a treat the robot asked for goes to the player's own companion.
+
 ## Play a code takes links too (done; reported by the user)
 - **The problem:** the only copy button was **Copy link**, and **Play a code** turned a pasted link away.
 - **Now, in The Delivery Route and The Mixing Room:** Play a code takes a code, a whole link, or a message with a link in it. There's a new **Copy code** button beside Copy link. Old codes and links still work.
