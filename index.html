@@ -361,6 +361,15 @@ addEventListener("pageshow", e => { if (e.persisted && savedLook() !== lookKey) 
   [data-look="space"] .name { border-color: #434868; } [data-look="space"] .name h1 { color: #57388f; } [data-look="space"] .name p { color: var(--ink); }
   @media (max-width: 699px) { [data-look="space"] .chimney.a { height: 28px; width: 42px; } .earth { left: 15%; width: 38px; height: 38px; } [data-look="space"] .factory { padding-top: 28px; } }
   @media (min-width: 1000px) and (max-height: 780px) { [data-look="space"] .chimney.a { height: 34px; } .earth { width: 56px; height: 56px; } }
+  /* One player: who it is (soloPicker). */
+  .solo { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+  .solo-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .solo > .solo-row > button[data-solo] { flex: none; width: 82px; min-height: 84px; padding: 5px 3px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px;
+    font-size: 14px; line-height: 1.15; font-weight: bold; border: 3px solid #6b4426; border-radius: 12px; background: #fff; color: #1d2747; box-shadow: none; overflow-wrap: anywhere; }
+  .solo > .solo-row > button[data-solo][aria-pressed="true"] { background: #bfe3ea; outline: 3px solid #3a7d8a; outline-offset: 1px; }
+  .solo > .solo-row > button[data-solo] svg { width: 46px; height: 46px; display: block; }
+  .solo > .solo-row > button[data-solo] small { font-weight: normal; font-size: 13px; }
+  .solo > small { font-size: 15px; }
 </style>
 </head>
 <body>
@@ -469,8 +478,9 @@ let setup = read(SETUP_KEY);
 function who() {
   const n = setup && [1,2,3,4,5].includes(setup.count) ? setup.count : 0;
   if (!n) { $("who").textContent = "Tap Players to say who's playing, or just pick a room!"; return; }
-  const first = [1,2,3,4,5].slice(0, n).map(i => "p" + i).includes(setup.first) ? setup.first : "p1";
-  const names = [1,2,3,4,5].slice(0, n).map(i => {
+  const ids = playingIds(setup), first = ids.includes(setup.first) ? setup.first : "p1";
+  const names = ids.map(id => {
+    const i = +id.slice(1);
     const p = setup.players && setup.players[`p${i}`], name = p && p.name && p.name.trim() || `Player ${i}`;
     return (n > 1 && first === `p${i}` ? "⭐ " : "") + (p && COMPANION_ART[p.companion] ? companionSVG(p.companion, "", `p${i}`) : "") + esc(name);
   });
@@ -562,6 +572,27 @@ const COMPANION_ART = {
   ],
 };
 
+// ---- One player (asked for by the user): with 1 player, the setup's solo says which of the saved players it is, so everyone can come
+// back to their own name, level, companion and place. Nothing saved is Player 1. Part of the Dressing up block, the same in every file.
+const PLAYER_IDS = ["p1", "p2", "p3", "p4", "p5"];
+const soloOf = s => s && PLAYER_IDS.includes(s.solo) ? s.solo : "p1";
+const playingIds = s => s && s.count === 1 ? [soloOf(s)] : PLAYER_IDS.slice(0, s && [2, 3, 4, 5].includes(s.count) ? s.count : 2);
+// "Pick your name": a button for each saved player, for the Players screens. note(id): a few words under the name, if there are any.
+function soloPicker(draft, onPick, note) {
+  const box = document.createElement("div"), h = document.createElement("b"), row = document.createElement("div");
+  box.className = "solo"; h.textContent = "Pick your name"; row.className = "solo-row"; row.setAttribute("role", "group"); row.setAttribute("aria-label", "Pick your name");
+  PLAYER_IDS.forEach((id, i) => {
+    const p = draft.players[id] || {}, b = document.createElement("button"), name = document.createElement("span"), small = document.createElement("small");
+    b.type = "button"; b.dataset.solo = id; b.setAttribute("aria-pressed", id === soloOf(draft));
+    b.innerHTML = companionSVG(COMPANION_ART[p.companion] ? p.companion : ["guineapig", "unicorn", "robot", "fox", "puppy"][i], "", id);
+    name.textContent = String(p.name || "").trim() || "Player " + (i + 1); small.textContent = note ? note(id) : "";
+    b.append(name, small); row.appendChild(b);
+    b.onclick = () => { draft.solo = id; onPick(); const on = document.querySelector(".solo [aria-pressed='true']"); if (on) on.focus(); };
+  });
+  const tip = document.createElement("small"); tip.textContent = "Everyone's name, level, companion and place are kept for next time.";
+  box.append(h, row, tip); return box;
+}
+
 // ---- Dressing up (chosen by the user from a mock-up): each player's own colours, fur pattern, hair, hat, glasses and neckwear for
 // each companion, made in companions.html. This block is the same in every file that draws companions.
 // Saved in DRESS_KEY as { p1: { fox: design } }. A design holds only what was changed: fur, patch, pattern, patternCol, hair, hairCol,
@@ -619,8 +650,8 @@ const readShared = k => { try { const v = JSON.parse(localStorage.getItem(k)); r
 function designOf(id, key) { const mine = readShared(DRESS_KEY)[id], d = mine && mine[key]; return d && typeof d === "object" ? d : null; }
 // A companion as a customer: dressed by the first player who's playing with it, or plain if nobody is.
 function customerDesign(key) {
-  const s = readShared("contraption-workshop.players"), n = [1, 2, 3, 4, 5].includes(s.count) ? s.count : 0;
-  for (let i = 1; i <= n; i++) { const p = s.players && s.players["p" + i]; if (p && p.companion === key) { const d = designOf("p" + i, key); if (d) return d; } }
+  const s = readShared("contraption-workshop.players");
+  for (const id of s.players ? playingIds(s) : []) { const p = s.players[id]; if (p && p.companion === key) { const d = designOf(id, key); if (d) return d; } }
   return null;
 }
 let dressClips = 0;
@@ -705,8 +736,9 @@ function renderPlayers() {
     b.onclick = () => { draft.count = n; renderPlayers(); c.children[n - 1].focus(); }; c.appendChild(b);
   }
   const rows = $("pl-rows"); rows.textContent = "";
-  for (let i = 1; i <= draft.count; i++) {
-    const id = "p" + i, p = draft.players[id] = Object.assign({ name: "" }, draft.players[id]);
+  if (draft.count === 1) rows.appendChild(soloPicker(draft, renderPlayers));
+  for (const id of playingIds(draft)) {
+    const i = +id.slice(1), p = draft.players[id] = Object.assign({ name: "" }, draft.players[id]);
     if (typeof p.grown !== "boolean") p.grown = i >= 3;   // the games' default: Players 1–2 Kid, 3–5 Grown-up
     if (!COMPANION_NAMES[p.companion]) p.companion = DEFAULT_COMPANION[id];
     const row = document.createElement("div"); row.className = "prow";
@@ -739,7 +771,7 @@ function renderPlayers() {
 }
 function savePlayers() {
   for (const p of Object.values(draft.players)) p.name = (p.name || "").trim();
-  if (!["p1","p2","p3","p4","p5"].slice(0, draft.count).includes(draft.first)) draft.first = "p1";
+  if (draft.count > 1 && !playingIds(draft).includes(draft.first)) draft.first = "p1";
   setup = draft; write(SETUP_KEY, setup);
 }
 $("pl-ok").onclick = () => { savePlayers(); who(); $("players").hidden = true; $("players-btn").focus(); };

@@ -343,6 +343,15 @@ addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
   [data-look="space"] .hatch { background: radial-gradient(circle at 20% 34%, #fff 0 1.5px, transparent 2px), radial-gradient(circle at 80% 26%, #ffe9a8 0 2px, transparent 2.5px), radial-gradient(circle at 88% 52%, #fff 0 1.5px, transparent 2px), radial-gradient(circle at 12% 56%, #fff 0 1px, transparent 1.5px), linear-gradient(#2a2d5e 72%, #aba5c9 72%); border-color: #6d7299; }
   [data-look="space"] .blind { background: repeating-linear-gradient(90deg, #e7e1f2 0 34px, #8a7fd0 34px 68px); }
   [data-look="space"] .slip { border-top: 5px solid #8a63c9; }
+  /* One player: who it is (soloPicker). */
+  .solo { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+  .solo-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .solo > .solo-row > button[data-solo] { flex: none; width: 82px; min-height: 84px; padding: 5px 3px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px;
+    font-size: 14px; line-height: 1.15; font-weight: bold; border: 3px solid #6b4426; border-radius: 12px; background: #fff; color: #1d2747; box-shadow: none; overflow-wrap: anywhere; }
+  .solo > .solo-row > button[data-solo][aria-pressed="true"] { background: #bfe3ea; outline: 3px solid #3a7d8a; outline-offset: 1px; }
+  .solo > .solo-row > button[data-solo] svg { width: 46px; height: 46px; display: block; }
+  .solo > .solo-row > button[data-solo] small { font-weight: normal; font-size: 13px; }
+  .solo > small { font-size: 15px; }
 </style>
 </head>
 <body>
@@ -509,6 +518,27 @@ const COMPANION_ART = {
   ],
 };
 
+// ---- One player (asked for by the user): with 1 player, the setup's solo says which of the saved players it is, so everyone can come
+// back to their own name, level, companion and place. Nothing saved is Player 1. Part of the Dressing up block, the same in every file.
+const PLAYER_IDS = ["p1", "p2", "p3", "p4", "p5"];
+const soloOf = s => s && PLAYER_IDS.includes(s.solo) ? s.solo : "p1";
+const playingIds = s => s && s.count === 1 ? [soloOf(s)] : PLAYER_IDS.slice(0, s && [2, 3, 4, 5].includes(s.count) ? s.count : 2);
+// "Pick your name": a button for each saved player, for the Players screens. note(id): a few words under the name, if there are any.
+function soloPicker(draft, onPick, note) {
+  const box = document.createElement("div"), h = document.createElement("b"), row = document.createElement("div");
+  box.className = "solo"; h.textContent = "Pick your name"; row.className = "solo-row"; row.setAttribute("role", "group"); row.setAttribute("aria-label", "Pick your name");
+  PLAYER_IDS.forEach((id, i) => {
+    const p = draft.players[id] || {}, b = document.createElement("button"), name = document.createElement("span"), small = document.createElement("small");
+    b.type = "button"; b.dataset.solo = id; b.setAttribute("aria-pressed", id === soloOf(draft));
+    b.innerHTML = companionSVG(COMPANION_ART[p.companion] ? p.companion : ["guineapig", "unicorn", "robot", "fox", "puppy"][i], "", id);
+    name.textContent = String(p.name || "").trim() || "Player " + (i + 1); small.textContent = note ? note(id) : "";
+    b.append(name, small); row.appendChild(b);
+    b.onclick = () => { draft.solo = id; onPick(); const on = document.querySelector(".solo [aria-pressed='true']"); if (on) on.focus(); };
+  });
+  const tip = document.createElement("small"); tip.textContent = "Everyone's name, level, companion and place are kept for next time.";
+  box.append(h, row, tip); return box;
+}
+
 // ---- Dressing up (chosen by the user from a mock-up): each player's own colours, fur pattern, hair, hat, glasses and neckwear for
 // each companion, made in companions.html. This block is the same in every file that draws companions.
 // Saved in DRESS_KEY as { p1: { fox: design } }. A design holds only what was changed: fur, patch, pattern, patternCol, hair, hairCol,
@@ -566,8 +596,8 @@ const readShared = k => { try { const v = JSON.parse(localStorage.getItem(k)); r
 function designOf(id, key) { const mine = readShared(DRESS_KEY)[id], d = mine && mine[key]; return d && typeof d === "object" ? d : null; }
 // A companion as a customer: dressed by the first player who's playing with it, or plain if nobody is.
 function customerDesign(key) {
-  const s = readShared("contraption-workshop.players"), n = [1, 2, 3, 4, 5].includes(s.count) ? s.count : 0;
-  for (let i = 1; i <= n; i++) { const p = s.players && s.players["p" + i]; if (p && p.companion === key) { const d = designOf("p" + i, key); if (d) return d; } }
+  const s = readShared("contraption-workshop.players");
+  for (const id of s.players ? playingIds(s) : []) { const p = s.players[id]; if (p && p.companion === key) { const d = designOf(id, key); if (d) return d; } }
   return null;
 }
 let dressClips = 0;
@@ -985,9 +1015,7 @@ function checkCafe() {
 
 // ---- Players, settings and sound (the same as The Mixing Room's) ----
 function loadPlayers() {
-  const s = read(SETUP_KEY) || {}, count = [1, 2, 3, 4, 5].includes(s.count) ? s.count : 2;
-  const ids = [1, 2, 3, 4, 5].slice(0, count).map(i => "p" + i);
-  const first = ids.includes(s.first) ? s.first : "p1";
+  const s = read(SETUP_KEY) || {}, ids = playingIds(s), first = ids.includes(s.first) ? s.first : ids[0];
   const order = ids.slice(ids.indexOf(first)).concat(ids.slice(0, ids.indexOf(first)));
   return order.map(id => {
     const p = (s.players && s.players[id]) || {};
@@ -1026,6 +1054,14 @@ function blip(kind) {
 const cafe = Object.assign({ tickets: [] }, read(CAFE_KEY) || {});
 if (!Array.isArray(cafe.tickets)) cafe.tickets = [];
 const saveCafe = () => write(CAFE_KEY, cafe);
+// One player keeps a place of their own here (asked for by the user), in solo: { p2: { round } }; teams share the one above.
+// Player 1's starts from what was saved before there were separate places.
+function place() {
+  if (players.length !== 1) return cafe;
+  const id = players[0].id, all = cafe.solo = Object.assign({}, cafe.solo);
+  if (!all[id] || typeof all[id] !== "object") all[id] = id === "p1" ? { round: cafe.round } : {};
+  return all[id];
+}
 function addTicket(player, companion, item) {
   cafe.tickets.push({ id: "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), who: player.id, companion,
                       name: item.name, treat: cleanDesign(item.design) });
@@ -1068,13 +1104,13 @@ function newRound() {
   render(); saveRound();
 }
 function saveRound() {
-  cafe.round = round && { v: 3, who: sig(), items: round.items, kids: round.kids, customers: round.customers, phase: round.phase, at: round.at, misses: round.misses, nope: round.nope, served: round.served };
+  place().round = round && { v: 3, who: sig(), items: round.items, kids: round.kids, customers: round.customers, phase: round.phase, at: round.at, misses: round.misses, nope: round.nope, served: round.served };
   saveCafe();
 }
 // Carrying on where you left off: the round in progress is saved, and a reload with the same players picks it up.
 // An older save (before the covered case) doesn't fit, so a fresh round starts.
 function resumeRound() {
-  const s = cafe.round;
+  const s = place().round;
   if (!s || s.v !== 3 || s.who !== sig() || !Array.isArray(s.items) || s.items.length !== caseSize(Array.from({ length: queueSize() }, (_, i) => serverOf(i).grown)) || !Array.isArray(s.customers) || s.customers.length !== queueSize()) return false;
   if (!s.customers.every(c => c && COMPANION_NAMES[c.companion] && Number.isInteger(c.target) && Array.isArray(c.clues) && c.clues.length &&
       c.clues.every(a => a && ["shape", "colour", "pattern", "sticker", "bare"].includes(a.k)))) return false;
@@ -1230,7 +1266,7 @@ function nextOrder() {
   const n = round.customers.length, mine = cafe.tickets.slice(-n);
   $("all-tickets").innerHTML = mine.map((t, k) => ticketHTML(t, k + 1)).join("");
   $("allserved").hidden = false; $("allserved").querySelector("a").focus();
-  cafe.round = null; saveCafe();
+  place().round = null; saveCafe();
 }
 $("done-go").onclick = () => { $("done").hidden = true; nextOrder(); };
 $("all-go").onclick = () => { $("allserved").hidden = true; newRound(); };
@@ -1254,8 +1290,9 @@ function renderPlayers() {
   const c = $("pl-count"); c.textContent = "";
   for (const n of [1, 2, 3, 4, 5]) c.appendChild(pressBtn(n, draft.count === n, n + (n === 1 ? " player" : " players"), () => { draft.count = n; renderPlayers(); }));
   const rows = $("pl-rows"); rows.textContent = "";
-  for (let i = 1; i <= draft.count; i++) {
-    const id = "p" + i, p = draft.players[id] = Object.assign({ name: "" }, draft.players[id]);
+  if (draft.count === 1) rows.appendChild(soloPicker(draft, renderPlayers));
+  for (const id of playingIds(draft)) {
+    const i = +id.slice(1), p = draft.players[id] = Object.assign({ name: "" }, draft.players[id]);
     if (typeof p.grown !== "boolean") p.grown = i >= 3;
     if (!COMPANION_NAMES[p.companion]) p.companion = DEFAULT_COMPANION[id];
     const row = document.createElement("div"); row.className = "prow";
@@ -1273,9 +1310,11 @@ function renderPlayers() {
 }
 $("pl-ok").onclick = () => {
   for (const p of Object.values(draft.players)) if (p && typeof p.name === "string") p.name = p.name.trim();
-  if (!["p1", "p2", "p3", "p4", "p5"].slice(0, draft.count).includes(draft.first)) draft.first = "p1";
+  if (draft.count > 1 && !playingIds(draft).includes(draft.first)) draft.first = "p1";
   write(SETUP_KEY, draft); $("players").hidden = true;
-  players = loadPlayers(); round = null; newRound();   // who's playing changed, so straight into a fresh round
+  const before = players.map(p => p.id).join(); players = loadPlayers(); round = null;
+  // Somebody else on their own carries on where they left off; otherwise who's playing changed, so straight into a fresh round.
+  if (players.length > 1 || before === players[0].id || !resumeRound()) newRound();
 };
 $("players-btn").onclick = openPlayers;
 $("start-players").onclick = openPlayers;

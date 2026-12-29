@@ -43,7 +43,7 @@ Names and companions are typed or chosen on a setup screen and saved only in `lo
 - **GO is free and unlimited.** If the treat stops, the companion says something friendly ("Ooh, so close! It stopped by the fan").
 - **No losing.** Hints come from a **Hint** button, only when asked for, in stages: a part to try, then a highlighted cell, then a ghost part. **Skip** is always available, and a skipped level stays open to come back to.
 - **Difficulty is per player, not per team.** Kids get kid sections; grown-ups get genuinely harder ones (more parts and longer routes, decoy parts, tricky parts together). Each player's section is doable on their own.
-- **Single-player:** you get every part of the level in one tray. Your companion still talks you through misses and hints (chosen by the user in stage 4, instead of the companion owning a second tray).
+- **Single-player:** pick your name, and carry on from your own place (each saved player has their own). You get every part of the level in one tray. Your companion still talks you through misses and hints (chosen by the user in stage 4, instead of the companion owning a second tray).
 - **2–5 players:** the relay (above). The old 3–4 player split (chutes / springs / grown-ups' shared tray) is gone.
 - **Simulation is a deterministic grid, not a physics engine.** It's fair, replayable and easy to test. The treat moves one cell per tick, and each part changes its direction by a fixed rule.
 - **Sound is off by default.** Turn it on in ⚙️ Grown-ups.

@@ -334,6 +334,27 @@ const COMPANION_ART = {
   ],
 };
 
+// ---- One player (asked for by the user): with 1 player, the setup's solo says which of the saved players it is, so everyone can come
+// back to their own name, level, companion and place. Nothing saved is Player 1. Part of the Dressing up block, the same in every file.
+const PLAYER_IDS = ["p1", "p2", "p3", "p4", "p5"];
+const soloOf = s => s && PLAYER_IDS.includes(s.solo) ? s.solo : "p1";
+const playingIds = s => s && s.count === 1 ? [soloOf(s)] : PLAYER_IDS.slice(0, s && [2, 3, 4, 5].includes(s.count) ? s.count : 2);
+// "Pick your name": a button for each saved player, for the Players screens. note(id): a few words under the name, if there are any.
+function soloPicker(draft, onPick, note) {
+  const box = document.createElement("div"), h = document.createElement("b"), row = document.createElement("div");
+  box.className = "solo"; h.textContent = "Pick your name"; row.className = "solo-row"; row.setAttribute("role", "group"); row.setAttribute("aria-label", "Pick your name");
+  PLAYER_IDS.forEach((id, i) => {
+    const p = draft.players[id] || {}, b = document.createElement("button"), name = document.createElement("span"), small = document.createElement("small");
+    b.type = "button"; b.dataset.solo = id; b.setAttribute("aria-pressed", id === soloOf(draft));
+    b.innerHTML = companionSVG(COMPANION_ART[p.companion] ? p.companion : ["guineapig", "unicorn", "robot", "fox", "puppy"][i], "", id);
+    name.textContent = String(p.name || "").trim() || "Player " + (i + 1); small.textContent = note ? note(id) : "";
+    b.append(name, small); row.appendChild(b);
+    b.onclick = () => { draft.solo = id; onPick(); const on = document.querySelector(".solo [aria-pressed='true']"); if (on) on.focus(); };
+  });
+  const tip = document.createElement("small"); tip.textContent = "Everyone's name, level, companion and place are kept for next time.";
+  box.append(h, row, tip); return box;
+}
+
 // ---- Dressing up (chosen by the user from a mock-up): each player's own colours, fur pattern, hair, hat, glasses and neckwear for
 // each companion, made in companions.html. This block is the same in every file that draws companions.
 // Saved in DRESS_KEY as { p1: { fox: design } }. A design holds only what was changed: fur, patch, pattern, patternCol, hair, hairCol,
@@ -391,8 +412,8 @@ const readShared = k => { try { const v = JSON.parse(localStorage.getItem(k)); r
 function designOf(id, key) { const mine = readShared(DRESS_KEY)[id], d = mine && mine[key]; return d && typeof d === "object" ? d : null; }
 // A companion as a customer: dressed by the first player who's playing with it, or plain if nobody is.
 function customerDesign(key) {
-  const s = readShared("contraption-workshop.players"), n = [1, 2, 3, 4, 5].includes(s.count) ? s.count : 0;
-  for (let i = 1; i <= n; i++) { const p = s.players && s.players["p" + i]; if (p && p.companion === key) { const d = designOf("p" + i, key); if (d) return d; } }
+  const s = readShared("contraption-workshop.players");
+  for (const id of s.players ? playingIds(s) : []) { const p = s.players[id]; if (p && p.companion === key) { const d = designOf(id, key); if (d) return d; } }
   return null;
 }
 let dressClips = 0;
@@ -472,7 +493,7 @@ for (const [id, companion] of Object.entries(DEFAULT_COMPANION)) {
   const p = setup.players[id] = Object.assign({ name: "", grown: id > "p2" }, setup.players[id]);
   if (!COMPANION_NAMES[p.companion]) p.companion = companion;
 }
-const ids = Object.keys(DEFAULT_COMPANION).slice(0, setup.count), asked = new URLSearchParams(location.search).get("player");
+const ids = playingIds(setup), asked = new URLSearchParams(location.search).get("player");
 let who = ids.includes(asked) ? asked : ids[0], tab = "fur", undo = [];
 const key = () => setup.players[who].companion, design = () => designOf(who, key()) || {};
 const nameOf = id => String(setup.players[id].name || "").trim() || "Player " + id.slice(1);

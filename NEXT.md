@@ -2,6 +2,16 @@
 
 **Next: Stage 8, the weekly family challenge** (needs a check-in first), or one of the small ideas under G4 below, in a fresh session. The factory stages H1 (home screen), H2 (The Order Room) and H3 (The Delivery Route's town look) are all done.
 
+## Everyone's own place with 1 player (done; asked for by the user)
+- **What:** with 1 player, the Players screens (home, every room and The Delivery Route) show **Pick your name**, a button for each saved player. Whoever is picked gets their own name, level (Kid, Big kid, Grown-up), companion, board theme, treat and bowl, and carries on where they left off. It remembers the last one picked, also after a team game.
+- **Places kept for each player:** the level they're on and the levels they've solved in The Delivery Route (shown as "Level 4" under each name there), and their mix, order or box in the other rooms. Teams still share one place in each room, as before.
+- **Up to 5 players, not 4:** the user asked for up to 4 on a device. The game already had 5 (also asked for), so all 5 are remembered.
+- **Older saves:** everything solved so far with 1 player belongs to Player 1, as single player was always Player 1. The others start at level 1.
+- **Code:** the setup has a new `solo: "p2"`. `soloOf()`, `playingIds()` and `soloPicker()` are in the block every file shares (with the Dressing up block). `contraption-workshop.progress` keeps Player 1 at the top and the others in `players`. The other rooms keep theirs in `solo: { p2: ... }`, read through `place()`. In `munchamajig.html`, `soloId` is who's playing and `inGame()` everyone who is; solo trays belong to `soloId`, not always `p1`.
+- **Clear solved levels** in Grown-ups clears only the player whose turn at single player it is ("Bo: 5 solved"); with a team it clears everyone's.
+- **Tested:** `checkLevels()`, `checkOrders()`, `checkCafe()` and `checkParcels(0, 3)` `[]`. Playwright, served over HTTP: an old save, switching between players in every room and back, reloads, a team game in between, changing level and back, a level won as Player 2, clearing, and the Players screens from 320 to 1920 wide. No sideways scroll, no errors. Not tried on a real iPad or iPhone.
+- **Proposed (user may tweak):** the wording; all five buttons always show, "Player 5" until it has a name; parts on a half-built Delivery Route board still aren't kept, only the level.
+
 ## The Dressing-Up Room (done; asked for by the user)
 - **Chosen by the user, from a mock-up:** each player designs **their own** companions (two players can each have a different unicorn). It's **its own page** (`companions.html`), opened from **Dress up** on the home screen and from each player's row in the home screen's Players pop-up. With a theme on, the two **mix**: a theme hat takes the place of a hat and a theme scarf the place of neckwear; colours, fur, hair and glasses stay.
 - **What there is:** fur colour, a second colour (cheeks, ears, nose...), 3 fur patterns, 6 hair styles, 6 hats, 2 glasses, 4 things for the neck, 14 colours. One of each at a time. Undo, Surprise me and Start again. Every tap is saved.

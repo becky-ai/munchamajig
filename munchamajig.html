@@ -968,6 +968,15 @@ addEventListener("pageshow", e => { if (e.persisted && savedLook() !== lookKey) 
   }
   .ico { width: 24px; height: 24px; display: block; }
   @media (min-width: 900px) { .ico { width: 30px; height: 30px; } }
+  /* One player: who it is (soloPicker). */
+  .solo { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+  .solo-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .solo > .solo-row > button[data-solo] { flex: none; width: 82px; min-height: 84px; padding: 5px 3px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px;
+    font-size: 14px; line-height: 1.15; font-weight: bold; border: 3px solid #6b4426; border-radius: 12px; background: #fff; color: #1d2747; box-shadow: none; overflow-wrap: anywhere; }
+  .solo > .solo-row > button[data-solo][aria-pressed="true"] { background: #bfe3ea; outline: 3px solid #3a7d8a; outline-offset: 1px; }
+  .solo > .solo-row > button[data-solo] svg { width: 46px; height: 46px; display: block; }
+  .solo > .solo-row > button[data-solo] small { font-weight: normal; font-size: 13px; }
+  .solo > small { font-size: 15px; }
 </style>
 </head>
 <body>
@@ -1966,7 +1975,7 @@ function soloTray(level) {
     for (const [part, n] of Object.entries(tray)) all[part] = (all[part] || 0) + n;
   return all;
 }
-function soloLevel(level) { return { ...level, trays: { p1: soloTray(level) } }; }
+function soloLevel(level, owner = "p1") { return { ...level, trays: { [owner]: soloTray(level) } }; }
 
 // ---- Relay (2–5 players, chosen by the user): each player builds their own 8×6 section of one long contraption.
 // A middle section ends at an exit hole 'E' in the bottom row, which drops the treat into the next section's 'D'
@@ -2659,6 +2668,8 @@ const PLAYERS = {
   p5: { label: "Player 5", color: "var(--p5)", dark: "var(--p5-dark)" },
 };
 let playerCount = 2;   // 1–5, from the setup screen
+let soloId = "p1";   // with 1 player: which of the saved players it is
+const inGame = () => playerCount === 1 ? [soloId] : Object.keys(PLAYERS).slice(0, playerCount);
 const COMPANIONS = {
   guineapig: { emoji: "🐹", name: "Guinea pig" },
   unicorn: { emoji: "🦄", name: "Unicorn" },
@@ -2714,13 +2725,13 @@ function themeTexture(key) {
   const t = THEMES[themeOf(key)];
   return t.pattern ? svgURL(`<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'>${t.pattern}</svg>`) : "none";
 }
-// Which theme the board shows: a relay section is its builder's (themed walls too); 1 player is Player 1's; the
+// Which theme the board shows: a relay section is its builder's (themed walls too); 1 player is that player's; the
 // workshop is the ⭐ player's, or the solver's while solving (walls stay card there, since they can be moved).
 function boardTheme() {
   if (LOOK.scene) return { key: "workshop", walls: false };   // a look with a scene puts every board in the town (chosen by the user); players keep their own picks for later
   if (workshop) return { key: PLAYERS[workshop.mode === "solve" && workshop.puzzle ? workshop.puzzle.solver : starId()].theme, walls: false };
   if (relay) return { key: PLAYERS[relay.order[relay.showing]].theme, walls: true };
-  return { key: PLAYERS.p1.theme, walls: false };
+  return { key: PLAYERS[soloId].theme, walls: false };
 }
 // Single player (chosen by the user): the table around the board takes the theme too. The Town theme has the grass,
 // and so do relays, as everyone's sections share one screen. Light tables keep the dark brown text; Space is a
@@ -2815,7 +2826,7 @@ function applyTheme() {
   else st.removeProperty("--wall-deco");
 }
 const SETUP_KEY = "contraption-workshop.players";
-// Saved shape: { count: 2, first: "p1", players: { p1: { name, companion, grown, theme, treat, bowl }, p2: {...}, p3, p4, p5 } }. Only ever in localStorage.
+// Saved shape: { count: 2, first: "p1", solo: "p1" (who it is with 1 player), players: { p1: { name, companion, grown, theme, treat, bowl }, p2: {...}, p3, p4, p5 } }. Only ever in localStorage.
 function loadSetup() {
   try { return JSON.parse(localStorage.getItem(SETUP_KEY)); } catch { return null; }
 }
@@ -2826,10 +2837,11 @@ const levelOf = p => p.grown ? "grown" : p.big ? "big" : "kid";   // a player's 
 function countOf(setup) { return setup && [1, 2, 3, 4, 5].includes(setup.count) ? setup.count : 2; }
 // Who goes first: the saved choice if it names a player in the game, else Player 1 (older saves have none).
 function firstPlayer(setup) {
+  if (countOf(setup) === 1) return soloOf(setup);
   return setup && PLAYERS[setup.first] && +setup.first.slice(1) <= countOf(setup) ? setup.first : "p1";
 }
 function applySetup(setup) {
-  playerCount = countOf(setup);
+  playerCount = countOf(setup); soloId = soloOf(setup);
   const first = firstPlayer(setup);
   for (const id of Object.keys(PLAYERS)) {
     PLAYERS[id].first = id === first;
@@ -2942,6 +2954,27 @@ const COMPANION_ART = {
   ],
 };
 
+// ---- One player (asked for by the user): with 1 player, the setup's solo says which of the saved players it is, so everyone can come
+// back to their own name, level, companion and place. Nothing saved is Player 1. Part of the Dressing up block, the same in every file.
+const PLAYER_IDS = ["p1", "p2", "p3", "p4", "p5"];
+const soloOf = s => s && PLAYER_IDS.includes(s.solo) ? s.solo : "p1";
+const playingIds = s => s && s.count === 1 ? [soloOf(s)] : PLAYER_IDS.slice(0, s && [2, 3, 4, 5].includes(s.count) ? s.count : 2);
+// "Pick your name": a button for each saved player, for the Players screens. note(id): a few words under the name, if there are any.
+function soloPicker(draft, onPick, note) {
+  const box = document.createElement("div"), h = document.createElement("b"), row = document.createElement("div");
+  box.className = "solo"; h.textContent = "Pick your name"; row.className = "solo-row"; row.setAttribute("role", "group"); row.setAttribute("aria-label", "Pick your name");
+  PLAYER_IDS.forEach((id, i) => {
+    const p = draft.players[id] || {}, b = document.createElement("button"), name = document.createElement("span"), small = document.createElement("small");
+    b.type = "button"; b.dataset.solo = id; b.setAttribute("aria-pressed", id === soloOf(draft));
+    b.innerHTML = companionSVG(COMPANION_ART[p.companion] ? p.companion : ["guineapig", "unicorn", "robot", "fox", "puppy"][i], "", id);
+    name.textContent = String(p.name || "").trim() || "Player " + (i + 1); small.textContent = note ? note(id) : "";
+    b.append(name, small); row.appendChild(b);
+    b.onclick = () => { draft.solo = id; onPick(); const on = document.querySelector(".solo [aria-pressed='true']"); if (on) on.focus(); };
+  });
+  const tip = document.createElement("small"); tip.textContent = "Everyone's name, level, companion and place are kept for next time.";
+  box.append(h, row, tip); return box;
+}
+
 // ---- Dressing up (chosen by the user from a mock-up): each player's own colours, fur pattern, hair, hat, glasses and neckwear for
 // each companion, made in companions.html. This block is the same in every file that draws companions.
 // Saved in DRESS_KEY as { p1: { fox: design } }. A design holds only what was changed: fur, patch, pattern, patternCol, hair, hairCol,
@@ -2999,8 +3032,8 @@ const readShared = k => { try { const v = JSON.parse(localStorage.getItem(k)); r
 function designOf(id, key) { const mine = readShared(DRESS_KEY)[id], d = mine && mine[key]; return d && typeof d === "object" ? d : null; }
 // A companion as a customer: dressed by the first player who's playing with it, or plain if nobody is.
 function customerDesign(key) {
-  const s = readShared("contraption-workshop.players"), n = [1, 2, 3, 4, 5].includes(s.count) ? s.count : 0;
-  for (let i = 1; i <= n; i++) { const p = s.players && s.players["p" + i]; if (p && p.companion === key) { const d = designOf("p" + i, key); if (d) return d; } }
+  const s = readShared("contraption-workshop.players");
+  for (const id of s.players ? playingIds(s) : []) { const p = s.players[id]; if (p && p.companion === key) { const d = designOf(id, key); if (d) return d; } }
   return null;
 }
 let dressClips = 0;
@@ -3433,7 +3466,8 @@ let levelIndex = 0;
 let soloLevels = LEVELS;
 const currentKey = () => soloLevels === GROWN_LEVELS ? "currentGrown" : soloLevels === BIG_LEVELS ? "currentBig" : "current";
 function useSoloLevels() {
-  soloLevels = { kid: LEVELS, big: BIG_LEVELS, grown: GROWN_LEVELS }[levelOf(PLAYERS.p1)];
+  progress = loadProgress(soloId);
+  soloLevels = { kid: LEVELS, big: BIG_LEVELS, grown: GROWN_LEVELS }[levelOf(PLAYERS[soloId])];
   levelIndex = Math.max(0, soloLevels.findIndex(lv => lv.name === progress[currentKey()]));
 }
 let level = LEVELS[0];   // on a pick-the-bowl level: the level with "?" spots until a bowl is picked, then withBowl()
@@ -3459,7 +3493,7 @@ function pickPrompt() {
 
 function pickBowl(x, y) {
   if (timer || !awaitingPick()) return;
-  level = withBowl(soloLevel(soloLevels[levelIndex]), x, y);   // locked until Play again (chosen by the user)
+  level = withBowl(soloLevel(soloLevels[levelIndex], soloId), x, y);   // locked until Play again (chosen by the user)
   buildBoard();
   drawParts();
   refreshTrays();
@@ -3473,15 +3507,19 @@ const OLD_LEVEL_NAMES = {"Step down": "Teacup Lane", "Down the stairs": "Button 
 const newName = n => typeof n === "string" && Object.prototype.hasOwnProperty.call(OLD_LEVEL_NAMES, n) ? OLD_LEVEL_NAMES[n] : n;
 const PROGRESS_KEY = "contraption-workshop.progress";
 // Saved shape: { current: "Teacup Lane", currentBig, currentGrown: (the same for those sets), solved: ["Teacup Lane", ...] } (every set)
-function loadProgress() {
+// That's Player 1's. With 1 player everyone keeps their own (asked for by the user): the others' are in players: { p2: (the same shape) }.
+function savedProgress() { try { const p = JSON.parse(localStorage.getItem(PROGRESS_KEY)); return p && typeof p === "object" ? p : {}; } catch { return {}; } }
+function loadProgress(id = "p1") {
   try {
-    const p = JSON.parse(localStorage.getItem(PROGRESS_KEY));
+    const all = savedProgress(), p = id === "p1" ? all : all.players && all.players[id];
     return { current: p && newName(p.current), currentBig: p && newName(p.currentBig), currentGrown: p && newName(p.currentGrown), solved: p && Array.isArray(p.solved) ? p.solved.map(newName) : [] };
   } catch { return { current: null, currentBig: null, currentGrown: null, solved: [] }; }
 }
 let progress = loadProgress();
 function saveProgress() {
-  try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress)); } catch { /* private mode: just don't remember */ }
+  const all = savedProgress(), others = Object.assign({}, all.players);
+  if (soloId !== "p1") others[soloId] = progress;
+  try { localStorage.setItem(PROGRESS_KEY, JSON.stringify({ ...(soloId === "p1" ? progress : all), players: others })); } catch { /* private mode: just don't remember */ }
 }
 function isSolved(i) { return progress.solved.includes(soloLevels[i].name); }
 
@@ -4372,7 +4410,7 @@ function moveTreat(x, y) {
 
 // Everyone playing this level, e.g. "🐹 Ana and 🦄 Sam" (or "A, B and C").
 function teamNames() {
-  const labels = Object.keys(PLAYERS).slice(0, playerCount).map(id => PLAYERS[id].label);
+  const labels = inGame().map(id => PLAYERS[id].label);
   return labels.length < 2 ? labels.join("") : labels.slice(0, -1).join(", ") + " and " + labels[labels.length - 1];
 }
 
@@ -4669,7 +4707,7 @@ const tipEl = document.getElementById("tip");
 let tipReturn = null;   // where focus goes back to when the tip closes
 function tipSeen() { try { return localStorage.getItem(TIP_KEY) === "yes"; } catch { return false; } }
 function showTip() {
-  const chute = partSVG("chuteR", PLAYERS.p1.color, PLAYERS.p1.dark);
+  const chute = partSVG("chuteR", PLAYERS[inGame()[0]].color, PLAYERS[inGame()[0]].dark);
   tipEl.querySelector(".examples").innerHTML = `
     <figure><div class="mini"><div style="flex-direction: column; gap: 0"><span class="ball" aria-hidden="true"></span><span aria-hidden="true" style="font-size: 20px; line-height: 1">↓</span></div><div>${chute}</div></div>
       <figcaption>✓ From the top: whoosh!</figcaption></figure>
@@ -4736,13 +4774,13 @@ function showMap() {
     b.className = "stop" + (isSolved(i) ? " solved" : "");
     b.setAttribute("aria-current", i === levelIndex);
     const part = i > 0 && newPartAt(i);
-    const me = PLAYERS.p1.companion;
+    const me = PLAYERS[soloId].companion;
     const extra = (lv.pick ? ", pick the bowl" : "") + (part ? `, new part: ${PART_NAMES[part]}` : "") +
       (isSolved(i) ? ", solved" : "") + (i === levelIndex ? ", you're here" : "");
     b.innerHTML = `<span class="dot"><span class="sr">Level </span>${lv.pick ? `<span class="star" aria-hidden="true">★</span>` : ""}${i + 1}` +
       (isSolved(i) ? `<span class="tick" aria-hidden="true">✓</span>` : "") +
-      (part ? `<span class="new">${partSVG(part, PLAYERS.p1.color, PLAYERS.p1.dark)}</span>` : "") +
-      (i === levelIndex && me ? `<span class="here">${companionSVG(me, "", "p1")}</span>` : "") +
+      (part ? `<span class="new">${partSVG(part, PLAYERS[soloId].color, PLAYERS[soloId].dark)}</span>` : "") +
+      (i === levelIndex && me ? `<span class="here">${companionSVG(me, "", soloId)}</span>` : "") +
       `</span><span class="label"></span><span class="sr">${extra}</span>`;
     b.querySelector(".label").textContent = lv.name;
     b.addEventListener("click", () => { closeMap(false); loadLevel(i); document.querySelector("#levels .map-btn").focus(); });
@@ -4793,7 +4831,7 @@ window.addEventListener("resize", layoutMap);
 function loadLevel(i) {
   stopRun();
   levelIndex = i;
-  level = soloLevel(soloLevels[i]);   // 1 player: every part in one tray
+  level = soloLevel(soloLevels[i], soloId);   // 1 player: every part in one tray
   hint = null;
   progress[currentKey()] = level.name;   // reopen here next time (chosen by the user)
   saveProgress();
@@ -4841,7 +4879,7 @@ const handoverEl = document.getElementById("handover");
 
 // Play order: the ⭐ player first, then the others in order.
 function playOrder() {
-  const ids = Object.keys(PLAYERS).slice(0, playerCount);
+  const ids = inGame();
   const f = Math.max(0, ids.findIndex(id => PLAYERS[id].first));
   return ids.slice(f).concat(ids.slice(0, f));
 }
@@ -5379,7 +5417,7 @@ document.getElementById("check").addEventListener("click", () => {
     return;
   }
   const parts = placed.map(({ x, y, part }) => ({ x, y, part }));
-  const ids = Object.keys(PLAYERS).slice(0, playerCount);
+  const ids = inGame();
   const maker = starId();
   draftPuzzle = { grid: level.grid.slice(), placed: parts, parts: r.parts, rating: r.rating, solution: r.solution,
     code: encodePuzzle(level.grid, parts), maker, solver: ids[(ids.indexOf(maker) + 1) % ids.length] };
@@ -5402,7 +5440,7 @@ function pickRow(el, ids, chosen, onPick) {
 }
 const puzzleLink = code => location.origin + location.pathname + "#puzzle-" + code;
 function showPuzzleCard() {
-  const pz = draftPuzzle, ids = Object.keys(PLAYERS).slice(0, playerCount);
+  const pz = draftPuzzle, ids = inGame();
   const maker = PLAYERS[pz.maker];
   puzzleCard.querySelector(".who").innerHTML = COMPANIONS[maker.companion] ? companionSVG(maker.companion, "", pz.maker) : "";
   document.getElementById("pc-title").textContent = `${RATING_WORDS[pz.rating]} puzzle!`;
@@ -5469,7 +5507,7 @@ const codeCard = document.getElementById("code-card");
 let codeSolver = null;
 function showCodeCard() {
   if (timer) return;
-  const ids = Object.keys(PLAYERS).slice(0, playerCount);
+  const ids = inGame();
   codeSolver = codeSolver && ids.includes(codeSolver) ? codeSolver : starId();
   document.getElementById("cc-solver-row").hidden = playerCount === 1;
   const draw = () => pickRow(document.getElementById("cc-solver"), ids, codeSolver, id => { codeSolver = id; draw(); });
@@ -5535,7 +5573,7 @@ let draft = null;   // the setup being edited
 function openSetup() {
   applyPageTheme(null);   // the setup screen is on the grass, whoever's theme was showing
   const saved = loadSetup();
-  draft = { count: countOf(saved), players: {
+  draft = { count: countOf(saved), solo: soloOf(saved), players: {
     p1: { name: "", companion: "guineapig", grown: false },
     p2: { name: "", companion: "unicorn", grown: false },
     p3: { name: "", companion: "robot", grown: true },
@@ -5543,7 +5581,8 @@ function openSetup() {
     p5: { name: "", companion: "puppy", grown: true },
   } };
   if (saved && saved.players) for (const id of Object.keys(draft.players)) Object.assign(draft.players[id], saved.players[id] || {});
-  draft.first = firstPlayer(saved);
+  draft.first = saved && PLAYERS[saved.first] ? saved.first : "p1";
+  if (draft.count > 1) draft.first = firstPlayer(saved);
   buildSetup();
   stopRun();
   setupEl.hidden = false;
@@ -5572,7 +5611,7 @@ function buildSetup() {
     b.setAttribute("aria-pressed", n === draft.count);
     b.addEventListener("click", () => {
       draft.count = n;
-      if (+draft.first.slice(1) > n) draft.first = "p1";
+      if (n > 1 && +draft.first.slice(1) > n) draft.first = "p1";
       buildSetup();
       countEl.children[n - 1].focus();
     });
@@ -5582,7 +5621,14 @@ function buildSetup() {
     ? "Take turns: everyone builds their own street, all the way down the hill to the bowl." : "";
   const cards = document.getElementById("setup-cards");
   cards.innerHTML = "";
-  for (const [id, pl] of Object.entries(PLAYERS).slice(0, draft.count)) {
+  // Where a player would carry on with 1 player, under their name in "Pick your name".
+  const upTo = id => {
+    const lv = levelOf(draft.players[id]), list = { kid: LEVELS, big: BIG_LEVELS, grown: GROWN_LEVELS }[lv], p = loadProgress(id);
+    return "Level " + (Math.max(0, list.findIndex(l => l.name === p[{ kid: "current", big: "currentBig", grown: "currentGrown" }[lv]])) + 1);
+  };
+  if (draft.count === 1) cards.appendChild(soloPicker(draft, buildSetup, upTo));
+  for (const id of playingIds(draft)) {
+    const pl = PLAYERS[id];
     const d = draft.players[id];
     const card = document.createElement("div");
     card.className = "player-card";
@@ -5602,6 +5648,7 @@ function buildSetup() {
     const showRole = () => {
       roleRow.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.role === levelOf(d)));
       card.querySelector(".gets").textContent = getsText(d, draft.count);
+      const place = cards.querySelector(`[data-solo="${id}"] small`); if (place) place.textContent = upTo(id);
     };
     roleRow.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { d.grown = b.dataset.role === "grown"; d.big = b.dataset.role === "big"; showRole(); }));
     showRole();
@@ -5744,8 +5791,9 @@ function showGrownups() {
   sound.setAttribute("aria-label", "Sound, " + (settings.sound ? "on" : "off"));
   calm.textContent = settings.calm ? "On" : "Off"; calm.setAttribute("aria-pressed", settings.calm);
   calm.setAttribute("aria-label", "Calmer motion, " + (settings.calm ? "on" : "off"));
-  const n = progress.solved.length;
-  document.getElementById("solved-count").textContent = n ? `${n} solved` : "None solved yet";
+  const n = playerCount === 1 ? progress.solved.length : PLAYER_IDS.reduce((sum, id) => sum + loadProgress(id).solved.length, 0);   // a team: everyone's
+  const whose = playerCount === 1 ? PLAYERS[soloId].name + ": " : "Everyone: ";
+  document.getElementById("solved-count").textContent = whose + (n ? `${n} solved` : "none yet");
   const clr = document.getElementById("opt-clear");
   clr.disabled = n === 0; clr.textContent = "Clear";
   guReturn = document.activeElement;
@@ -5774,8 +5822,13 @@ document.getElementById("opt-calm").addEventListener("click", () => {
   settings.calm = !settings.calm; saveSettings(); applySettings(); showGrownups();
 });
 document.getElementById("opt-clear").addEventListener("click", () => {
-  progress.solved = []; saveProgress(); buildLevelButtons();
-  document.getElementById("solved-count").textContent = "None solved yet";
+  if (playerCount > 1) {
+    const all = savedProgress(); all.solved = []; for (const p of Object.values(all.players || {})) if (p) p.solved = [];
+    try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(all)); } catch { /* private mode */ }
+    progress.solved = [];
+  } else { progress.solved = []; saveProgress(); }
+  buildLevelButtons();
+  document.getElementById("solved-count").textContent = (playerCount === 1 ? PLAYERS[soloId].name : "Everyone") + ": none yet";
   const b = document.getElementById("opt-clear"); b.textContent = "Cleared ✓"; b.disabled = true;
 });
 applySettings();

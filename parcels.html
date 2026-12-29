@@ -336,6 +336,15 @@ addEventListener("pageshow", e => { if (e.persisted && savedLook() !== lookKey) 
   [data-look="space"] #lid::before { background: #ffd166; }
   [data-look="space"] .label { border-color: #8a63c9; }
   [data-look="space"] #van > svg { background: #1f2148; }
+  /* One player: who it is (soloPicker). */
+  .solo { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+  .solo-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .solo > .solo-row > button[data-solo] { flex: none; width: 82px; min-height: 84px; padding: 5px 3px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px;
+    font-size: 14px; line-height: 1.15; font-weight: bold; border: 3px solid #6b4426; border-radius: 12px; background: #fff; color: #1d2747; box-shadow: none; overflow-wrap: anywhere; }
+  .solo > .solo-row > button[data-solo][aria-pressed="true"] { background: #bfe3ea; outline: 3px solid #3a7d8a; outline-offset: 1px; }
+  .solo > .solo-row > button[data-solo] svg { width: 46px; height: 46px; display: block; }
+  .solo > .solo-row > button[data-solo] small { font-weight: normal; font-size: 13px; }
+  .solo > small { font-size: 15px; }
 </style>
 </head>
 <body>
@@ -499,6 +508,27 @@ const COMPANION_ART = {
   ],
 };
 
+// ---- One player (asked for by the user): with 1 player, the setup's solo says which of the saved players it is, so everyone can come
+// back to their own name, level, companion and place. Nothing saved is Player 1. Part of the Dressing up block, the same in every file.
+const PLAYER_IDS = ["p1", "p2", "p3", "p4", "p5"];
+const soloOf = s => s && PLAYER_IDS.includes(s.solo) ? s.solo : "p1";
+const playingIds = s => s && s.count === 1 ? [soloOf(s)] : PLAYER_IDS.slice(0, s && [2, 3, 4, 5].includes(s.count) ? s.count : 2);
+// "Pick your name": a button for each saved player, for the Players screens. note(id): a few words under the name, if there are any.
+function soloPicker(draft, onPick, note) {
+  const box = document.createElement("div"), h = document.createElement("b"), row = document.createElement("div");
+  box.className = "solo"; h.textContent = "Pick your name"; row.className = "solo-row"; row.setAttribute("role", "group"); row.setAttribute("aria-label", "Pick your name");
+  PLAYER_IDS.forEach((id, i) => {
+    const p = draft.players[id] || {}, b = document.createElement("button"), name = document.createElement("span"), small = document.createElement("small");
+    b.type = "button"; b.dataset.solo = id; b.setAttribute("aria-pressed", id === soloOf(draft));
+    b.innerHTML = companionSVG(COMPANION_ART[p.companion] ? p.companion : ["guineapig", "unicorn", "robot", "fox", "puppy"][i], "", id);
+    name.textContent = String(p.name || "").trim() || "Player " + (i + 1); small.textContent = note ? note(id) : "";
+    b.append(name, small); row.appendChild(b);
+    b.onclick = () => { draft.solo = id; onPick(); const on = document.querySelector(".solo [aria-pressed='true']"); if (on) on.focus(); };
+  });
+  const tip = document.createElement("small"); tip.textContent = "Everyone's name, level, companion and place are kept for next time.";
+  box.append(h, row, tip); return box;
+}
+
 // ---- Dressing up (chosen by the user from a mock-up): each player's own colours, fur pattern, hair, hat, glasses and neckwear for
 // each companion, made in companions.html. This block is the same in every file that draws companions.
 // Saved in DRESS_KEY as { p1: { fox: design } }. A design holds only what was changed: fur, patch, pattern, patternCol, hair, hairCol,
@@ -556,8 +586,8 @@ const readShared = k => { try { const v = JSON.parse(localStorage.getItem(k)); r
 function designOf(id, key) { const mine = readShared(DRESS_KEY)[id], d = mine && mine[key]; return d && typeof d === "object" ? d : null; }
 // A companion as a customer: dressed by the first player who's playing with it, or plain if nobody is.
 function customerDesign(key) {
-  const s = readShared("contraption-workshop.players"), n = [1, 2, 3, 4, 5].includes(s.count) ? s.count : 0;
-  for (let i = 1; i <= n; i++) { const p = s.players && s.players["p" + i]; if (p && p.companion === key) { const d = designOf("p" + i, key); if (d) return d; } }
+  const s = readShared("contraption-workshop.players");
+  for (const id of s.players ? playingIds(s) : []) { const p = s.players[id]; if (p && p.companion === key) { const d = designOf(id, key); if (d) return d; } }
   return null;
 }
 let dressClips = 0;
@@ -958,9 +988,7 @@ const DEFAULT_COMPANION = { p1: "guineapig", p2: "unicorn", p3: "robot", p4: "fo
 
 // ---- Players, settings and sound (the same as The Order Room's) ----
 function loadPlayers() {
-  const s = read(SETUP_KEY) || {}, count = [1, 2, 3, 4, 5].includes(s.count) ? s.count : 2;
-  const ids = [1, 2, 3, 4, 5].slice(0, count).map(i => "p" + i);
-  const first = ids.includes(s.first) ? s.first : "p1";
+  const s = read(SETUP_KEY) || {}, ids = playingIds(s), first = ids.includes(s.first) ? s.first : ids[0];
   const order = ids.slice(ids.indexOf(first)).concat(ids.slice(0, ids.indexOf(first)));
   return order.map(id => {
     const p = (s.players && s.players[id]) || {};
@@ -1071,14 +1099,29 @@ const treatSVG = d => `<svg class="treat" viewBox="0 0 100 100" aria-hidden="tru
 // ---- Saved state: { kid: { done, skip }, grown: { done, skip }, round } ----
 // done: boxes packed, oldest first, as { n: name, m: mirrored }. skip: names swapped away and not packed since.
 const store = Object.assign({}, read(PARCEL_KEY) || {});
-for (const k of ["kid", "grown"]) {
-  const s = store[k] || {}, known = n => PUZZLES[k].some(p => p.name === n);
-  store[k] = { done: Array.isArray(s.done) ? s.done.filter(d => d && known(d.n)) : [], skip: Array.isArray(s.skip) ? s.skip.filter(known) : [] };
+const tidied = new WeakSet();   // once each, so nobody is left holding an old copy
+function tidyPlace(o) {
+  if (tidied.has(o)) return o;
+  tidied.add(o);
+  for (const k of ["kid", "grown"]) {
+    const s = o[k] || {}, known = n => PUZZLES[k].some(p => p.name === n);
+    o[k] = { done: Array.isArray(s.done) ? s.done.filter(d => d && known(d.n)) : [], skip: Array.isArray(s.skip) ? s.skip.filter(known) : [] };
+  }
+  return o;
+}
+tidyPlace(store);
+// One player keeps a place of their own here (asked for by the user), in solo: { p2: { kid, grown, round } }; teams share the one above.
+// Player 1's starts from what was saved before there were separate places.
+function place() {
+  if (players.length !== 1) return store;
+  const id = players[0].id, all = store.solo = Object.assign({}, store.solo);
+  if (!all[id] || typeof all[id] !== "object") all[id] = id === "p1" ? JSON.parse(JSON.stringify({ kid: store.kid, grown: store.grown, round: store.round })) : {};
+  return tidyPlace(all[id]);
 }
 // The next box for a level: one nobody has seen (they get harder as they go), then one that was swapped away, then the
 // one packed longest ago, the other way round (mirrored). used: names already in this round.
 function chooseBox(level, used) {
-  const s = store[level], free = n => !used.includes(n), fresh = PUZZLES[level].find(p => free(p.name) && !s.skip.includes(p.name) && !s.done.some(d => d.n === p.name));
+  const s = place()[level], free = n => !used.includes(n), fresh = PUZZLES[level].find(p => free(p.name) && !s.skip.includes(p.name) && !s.done.some(d => d.n === p.name));
   if (fresh) return { pz: fresh.name, m: false };
   const skipped = s.skip.find(free); if (skipped) return { pz: skipped, m: false };
   const old = s.done.find(d => free(d.n)); return { pz: old.n, m: !old.m };
@@ -1125,12 +1168,12 @@ function openBox() {
   save(); render();
 }
 function save() {
-  store.round = round && { v: 1, who: sig(), boxes: round.boxes, at: round.at, placed: placed.map(q => [q.i, q.rot, q.x]), rots, hints, shut };
+  place().round = round && { v: 1, who: sig(), boxes: round.boxes, at: round.at, placed: placed.map(q => [q.i, q.rot, q.x]), rots, hints, shut };
   write(PARCEL_KEY, store);
 }
 // Carrying on where you left off: the same players pick up the saved round, with the box as it was.
 function resumeRound() {
-  const s = store.round, n = boxCount();
+  const s = place().round, n = boxCount();
   if (!s || s.v !== 1 || s.who !== sig() || !Array.isArray(s.boxes) || s.boxes.length !== n || !(Number.isInteger(s.at) && s.at >= 0 && s.at < n)) return false;
   if (!s.boxes.every((b, i) => b && b.level === (packerOf(i).grown ? "grown" : "kid") && PUZZLES[b.level].some(p => p.name === b.pz) && COMPANION_NAMES[b.companion])) return false;
   round = { boxes: s.boxes.map(b => ({ level: b.level, pz: b.pz, m: !!b.m, companion: b.companion, ticket: b.ticket || null, treat: b.treat && typeof b.treat === "object" ? b.treat : null, name: b.name ? String(b.name).slice(0, 32) : null })), at: s.at };
@@ -1264,7 +1307,7 @@ $("close").onclick = () => {
     say(n.rule === "eggs" ? `Careful, the eggs have ${on === "plain" ? "a parcel" : on === "eggs" ? "more eggs" : on === "hot" ? "a hot pie" : `a ${on} parcel`} on top!` : n.rule === "heavy" ? "The heavy parcel isn't on the bottom of the box." : "The hot pie is touching something cold. It'll melt!");
     blip("hmm"); return render();
   }
-  const c = cur(), s = store[c.level];
+  const c = cur(), s = place()[c.level];
   shut = true; s.done = s.done.filter(d => d.n !== c.pz).concat({ n: c.pz, m: c.m }); s.skip = s.skip.filter(x => x !== c.pz);
   if (c.ticket) { const cafe = read(CAFE_KEY), t = cafe && Array.isArray(cafe.tickets) && cafe.tickets.find(t => t && t.id === c.ticket); if (t) { t.packed = true; write(CAFE_KEY, cafe); } }
   save(); blip("ding"); say(wellDone(), true); render(); $("lid").classList.add("shutting"); $("next").focus({ preventScroll: true });
@@ -1283,7 +1326,7 @@ $("hint").onclick = () => {
 $("again").onclick = openBox;
 // Different box: another one at the same level. The one left behind comes back later.
 $("swap").onclick = () => {
-  const b = cur(), s = store[b.level], next = chooseBox(b.level, round.boxes.map(x => x.pz)), d = s.done.findIndex(x => x.n === b.pz);
+  const b = cur(), s = place()[b.level], next = chooseBox(b.level, round.boxes.map(x => x.pz)), d = s.done.findIndex(x => x.n === b.pz);
   if (d >= 0) s.done.push(s.done.splice(d, 1)[0]); else s.skip = s.skip.filter(x => x !== b.pz).concat(b.pz);
   Object.assign(b, next); openBox(); say("Here's a different box. The other one will come back later.");
 };
@@ -1346,7 +1389,7 @@ function showVan() {
   if (orders) $("van-text").textContent += " Next, The Delivery Route: roll the treats downhill into their bowls.";
   if (more) $("van-text").textContent += ` ${more} more ${more === 1 ? "order is" : "orders are"} waiting for a box.`;
   $("deliver").textContent = orders ? "Deliver them ▶" : "The Delivery Route ▶";
-  store.round = null; write(PARCEL_KEY, store);
+  place().round = null; write(PARCEL_KEY, store);
   $("loaded").hidden = false; blip("win"); $("deliver").focus({ preventScroll: true });
 }
 $("more").onclick = () => { $("loaded").hidden = true; newRound(); };
@@ -1368,8 +1411,9 @@ function renderPlayers() {
   const c = $("pl-count"); c.textContent = "";
   for (const n of [1, 2, 3, 4, 5]) c.appendChild(pressBtn(n, draft.count === n, n + (n === 1 ? " player" : " players"), () => { draft.count = n; renderPlayers(); }));
   const rows = $("pl-rows"); rows.textContent = "";
-  for (let i = 1; i <= draft.count; i++) {
-    const id = "p" + i, p = draft.players[id] = Object.assign({ name: "" }, draft.players[id]);
+  if (draft.count === 1) rows.appendChild(soloPicker(draft, renderPlayers));
+  for (const id of playingIds(draft)) {
+    const i = +id.slice(1), p = draft.players[id] = Object.assign({ name: "" }, draft.players[id]);
     if (typeof p.grown !== "boolean") p.grown = i >= 3;
     if (!COMPANION_NAMES[p.companion]) p.companion = DEFAULT_COMPANION[id];
     const row = document.createElement("div"); row.className = "prow";
@@ -1387,9 +1431,10 @@ function renderPlayers() {
 }
 $("pl-ok").onclick = () => {
   for (const p of Object.values(draft.players)) if (p && typeof p.name === "string") p.name = p.name.trim();
-  if (!["p1", "p2", "p3", "p4", "p5"].slice(0, draft.count).includes(draft.first)) draft.first = "p1";
+  if (draft.count > 1 && !playingIds(draft).includes(draft.first)) draft.first = "p1";
   const before = round && sig(); write(SETUP_KEY, draft); $("players").hidden = true; players = loadPlayers();
-  if (before === sig()) { if (shut) say(wellDone(), true); render(); } else newRound();   // only a name or companion changed: keep packing
+  if (before === sig()) { if (shut) say(wellDone(), true); render(); return; }   // only a name or companion changed: keep packing
+  if (players.length > 1 || !resumeRound()) newRound();   // somebody on their own carries on where they left off
 };
 $("players-btn").onclick = openPlayers;
 $("start-players").onclick = openPlayers;
