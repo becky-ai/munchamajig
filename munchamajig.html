@@ -890,6 +890,7 @@ addEventListener("pageshow", e => { if (e.persisted && savedLook() !== lookKey) 
   .pick-row button .companion { width: 38px; height: 38px; }
   .pick-row button[aria-pressed="true"] { border-color: var(--pcd); box-shadow: 0 0 0 3px var(--pc); background: #fff7e6; }
   .share { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px; border: 2px dashed var(--line); border-radius: 12px; font-size: 16px; }
+  .share .row { justify-content: center; } .share .row button { padding: 0 10px; }
   .share output { font-size: 26px; font-weight: bold; letter-spacing: 0.06em; user-select: all; word-break: break-all; }
   #code-card label { font-size: 18px; font-weight: bold; }
   #cc-input {
@@ -1030,7 +1031,10 @@ addEventListener("pageshow", e => { if (e.persisted && savedLook() !== lookKey) 
       <div class="share">
         <span>Share code <small>(to play it on another device)</small></span>
         <output id="pc-code"></output>
-        <button id="pc-copy" class="plain">Copy link</button>
+        <div class="row">
+          <button id="pc-copy-code" class="plain">Copy code</button>
+          <button id="pc-copy" class="plain">Copy link</button>
+        </div>
         <small id="pc-copied" role="status"></small>
       </div>
       <div class="row">
@@ -1042,7 +1046,7 @@ addEventListener("pageshow", e => { if (e.persisted && savedLook() !== lookKey) 
   <div id="code-card" class="overlay" hidden>
     <form class="card" role="dialog" aria-modal="true" aria-labelledby="cc-title">
       <h2 id="cc-title">Play a code</h2>
-      <label for="cc-input">Type the share code someone gave you</label>
+      <label for="cc-input">Type or paste the share code someone gave you</label>
       <input id="cc-input" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="1028-4MKR">
       <small id="cc-error" role="status"></small>
       <div class="pick-row" id="cc-solver-row"><span>Who solves it?</span><div id="cc-solver"></div></div>
@@ -2601,8 +2605,10 @@ function encodePuzzle(grid, placed) {
   return body.match(/.{1,4}/g).join("-");
 }
 // The puzzle in a code, as { grid, placed }, or null if it isn't a code for a puzzle that works.
+// A whole puzzle link (or a message with one in it) works too.
 function decodePuzzle(code) {
-  const s = String(code || "").toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
+  const link = /(?:#|%23)puzzle-([0-9a-z-]+)/i.exec(code);
+  const s = String(link ? link[1] : code || "").toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
   if (s.length < 4 || s.length % 2 !== 0 || s[0] !== "1" || [...s].some(c => !B32.includes(c))) return null;
   const body = s.slice(0, -1);
   const sum = [...body].reduce((t, c, i) => (t + B32.indexOf(c) * (i + 1)) % 32, 0);
@@ -2644,6 +2650,7 @@ function checkWorkshop(problems) {
   if (decodePuzzle(typo)) problems.push("workshop: a code with a typo still opened");
   if (decodePuzzle("hello")) problems.push("workshop: 'hello' opened as a code");
   if (decodePuzzle(code.toLowerCase().replace(/-/g, " ")) === null) problems.push("workshop: a lower-case code with spaces didn't open");
+  if (!decodePuzzle(`Try this! https://example.com/munchamajig.html#puzzle-${code} `)) problems.push("workshop: a whole link didn't open as a code");
   // Two facing fans: no wind in the space halfway, whichever fan was put down first.
   const fans = [["1,2", "fanR"], ["5,2", "fanL"]], open = workshopLevel(Array(WS_ROWS).fill(".".repeat(WS_COLS)));
   for (const order of [fans, [...fans].reverse()]) {
@@ -5461,11 +5468,13 @@ function showPuzzleCard() {
 function closePuzzleCard() { puzzleCard.hidden = true; goBtn.focus(); }
 document.getElementById("pc-keep").addEventListener("click", closePuzzleCard);
 document.getElementById("pc-pass").addEventListener("click", () => { puzzleCard.hidden = true; startSolve(draftPuzzle); });
-document.getElementById("pc-copy").addEventListener("click", async () => {
-  const out = document.getElementById("pc-copied"), link = puzzleLink(draftPuzzle.code);
-  try { await navigator.clipboard.writeText(link); out.textContent = "Link copied ✓"; }
-  catch { out.textContent = "Couldn't copy. The link is: " + link; }
-});
+async function copyShare(what, text) {
+  const out = document.getElementById("pc-copied");
+  try { await navigator.clipboard.writeText(text); out.textContent = `${what} copied ✓`; }
+  catch { out.textContent = `Couldn't copy. The ${what.toLowerCase()} is: ${text}`; }
+}
+document.getElementById("pc-copy-code").addEventListener("click", () => copyShare("Code", draftPuzzle.code));
+document.getElementById("pc-copy").addEventListener("click", () => copyShare("Link", puzzleLink(draftPuzzle.code)));
 
 // Solving: the layout without the parts, and the maker's parts in the solver's tray. Hints come from the
 // shortest answer Check found.
@@ -5522,7 +5531,7 @@ codeCard.querySelector("form").addEventListener("submit", e => {
   e.preventDefault();
   const code = document.getElementById("cc-input").value;
   const pz = decodePuzzle(code);
-  if (!pz) { document.getElementById("cc-error").textContent = "That code doesn't work. Check each letter and try again."; return; }
+  if (!pz) { document.getElementById("cc-error").textContent = /^\s*M|#mix-/i.test(code) ? "Delivery codes start with 1. This one might be for The Mixing Room." : "That code doesn't work. Check each letter and try again."; return; }
   codeCard.hidden = true;
   document.getElementById("cc-input").value = "";
   playShared(pz, codeSolver || starId());

@@ -497,7 +497,10 @@ addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
     <div class="share">
       <span>Share code <small>(to play it on another device)</small></span>
       <output id="sh-code"></output>
-      <button class="btn" id="sh-copy">Copy link</button>
+      <div class="actions">
+        <button class="btn" id="sh-copy-code">Copy code</button>
+        <button class="btn" id="sh-copy">Copy link</button>
+      </div>
       <small id="sh-copied" role="status"></small>
     </div>
     <div class="actions">
@@ -509,7 +512,7 @@ addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
 <div class="overlay" id="code" hidden>
   <form class="pop-card" role="dialog" aria-modal="true" aria-labelledby="cc-title">
     <h2 id="cc-title">Play a code</h2>
-    <label for="cc-input" id="cc-label">Type the share code someone gave you</label>
+    <label for="cc-input" id="cc-label">Type or paste the share code someone gave you</label>
     <input id="cc-input" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="M242-035Y">
     <small id="cc-error" role="status"></small>
     <div class="pick-row" id="cc-solver-row"><span>Who solves it?</span><div class="picks" id="cc-solver"></div></div>
@@ -825,9 +828,10 @@ function encodeMix(m) {
   const body = "M" + n.map(v => B32[v]).join("");
   return (body + checkChar(body)).match(/.{1,4}/g).join("-");
 }
-// The mix in a code, or null if it isn't a code for a mix that works.
+// The mix in a code, or null if it isn't a code for a mix that works. A whole link (or a message with one in it) works too.
 function decodeMix(code) {
-  const s = String(code || "").toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
+  const link = /(?:#|%23)mix-([0-9a-z-]+)/i.exec(code);
+  const s = String(link ? link[1] : code || "").toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
   if (s.length < 7 || s[0] !== "M" || [...s].some(c => !B32.includes(c)) || checkChar(s.slice(0, -1)) !== s[s.length - 1]) return null;
   const n = [...s.slice(1, -1)].map(c => B32.indexOf(c)), head = n.shift();
   const starts = n.splice(0, (head & 1) + 1), spaces = n.shift(), ops = n.map(i => MIX_OPS[i]);
@@ -847,6 +851,7 @@ function checkMixes(problems) {
     if (r.rating !== rating) bad(`rated ${r.rating}`);
     if (JSON.stringify(decodeMix(code)) !== JSON.stringify(mix)) bad("the share code doesn't come back the same");
     if (!decodeMix(code.toLowerCase().replace(/-/g, " "))) bad("a lower-case code with spaces didn't open");
+    if (!decodeMix(`Try this! https://example.com/bakery.html#mix-${code} `)) bad("a whole link didn't open as a code");
     const plain = code.replace(/-/g, "");
     for (let i = 0; i < plain.length; i++) for (const c of B32) if (c !== plain[i] && decodeMix(plain.slice(0, i) + c + plain.slice(i + 1))) bad("a code with a typo still opened");
     const line = {};
@@ -1953,17 +1958,18 @@ function renderShare() {
 function keepBuilding() { $("share").hidden = true; $("make").hidden = false; $("mk-check").focus(); }
 $("sh-keep").onclick = keepBuilding;
 $("sh-pass").onclick = () => { $("share").hidden = true; startHome(card.code, card.maker, card.solver); $("bake").focus({ preventScroll: true }); };
-$("sh-copy").onclick = async () => {
-  const link = location.origin + location.pathname + "#mix-" + card.code;
-  try { await navigator.clipboard.writeText(link); $("sh-copied").textContent = "Link copied ✓"; }
-  catch { $("sh-copied").textContent = "Couldn't copy. The link is: " + link; }
-};
+async function copyShare(what, text) {
+  try { await navigator.clipboard.writeText(text); $("sh-copied").textContent = `${what} copied ✓`; }
+  catch { $("sh-copied").textContent = `Couldn't copy. The ${what.toLowerCase()} is: ${text}`; }
+}
+$("sh-copy-code").onclick = () => copyShare("Code", card.code);
+$("sh-copy").onclick = () => copyShare("Link", location.origin + location.pathname + "#mix-" + card.code);
 // Play a code, or a link (bakery.html#mix-CODE), which opens this with the code filled in.
 let codeSolver = null;
 function openCode(code) {
   if (busy) { stopRun(); renderMix(); say(""); }
   $("make").hidden = true; $("cc-error").textContent = ""; $("cc-input").value = code || ""; $("cc-title").textContent = code ? "Someone sent you a mix!" : "Play a code";
-  $("cc-label").textContent = code ? "This is its share code. Ready to solve it?" : "Type the share code someone gave you";
+  $("cc-label").textContent = code ? "This is its share code. Ready to solve it?" : "Type or paste the share code someone gave you";
   if (!players.some(p => p.id === codeSolver)) codeSolver = turn().player.id;
   $("cc-solver-row").hidden = players.length === 1;
   const draw = () => pickRow($("cc-solver"), codeSolver, id => { codeSolver = id; draw(); });
@@ -1975,7 +1981,7 @@ $("cc-cancel").onclick = closeCode;
 $("code").querySelector("form").onsubmit = e => {
   e.preventDefault();
   const m = decodeMix($("cc-input").value);
-  if (!m) { blip("hmm"); $("cc-error").textContent = /^\s*1/.test($("cc-input").value) ? "Mixing codes start with M. This one might be for The Delivery Route." : "That code doesn't work. Check each letter and try again."; return; }
+  if (!m) { blip("hmm"); $("cc-error").textContent = /^\s*1|#puzzle-/i.test($("cc-input").value) ? "Mixing codes start with M. This one might be for The Delivery Route." : "That code doesn't work. Check each letter and try again."; return; }
   $("code").hidden = true; startHome(encodeMix(m), null, codeSolver); $("bake").focus({ preventScroll: true });
 };
 let pendingCode = null;

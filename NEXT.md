@@ -2,6 +2,13 @@
 
 **Next: Stage 8, the weekly family challenge** (needs a check-in first), or one of the small ideas under G4 below, in a fresh session. The factory stages H1 (home screen), H2 (The Order Room) and H3 (The Delivery Route's town look) are all done.
 
+## Play a code takes links too (done; reported by the user)
+- **The problem:** the only copy button was **Copy link**, and **Play a code** turned a pasted link away.
+- **Now, in The Delivery Route and The Mixing Room:** Play a code takes a code, a whole link, or a message with a link in it. There's a new **Copy code** button beside Copy link. Old codes and links still work.
+- **Code:** the link is picked apart in `decodePuzzle()` and `decodeMix()`; `copyShare()` does both buttons. `checkLevels()` and `checkOrders()` test a pasted link.
+- **Tested:** `checkLevels()` and `checkOrders()` `[]`. Playwright at 320×640, 360×740 and 1180×820 in both rooms: both copy buttons, then pasting the code, the link, nonsense and the other room's link into Play a code. Buttons at least 48px, no sideways scroll, no errors. Not tried on a real iPad or iPhone.
+- **Proposed (user may tweak):** "Copy code", "Type or paste the share code someone gave you", and the message when a mixing code is put into The Delivery Route.
+
 ## Everyone's own place with 1 player (done; asked for by the user)
 - **What:** with 1 player, the Players screens (home, every room and The Delivery Route) show **Pick your name**, a button for each saved player. Whoever is picked gets their own name, level (Kid, Big kid, Grown-up), companion, board theme, treat and bowl, and carries on where they left off. It remembers the last one picked, also after a team game.
 - **Places kept for each player:** the level they're on and the levels they've solved in The Delivery Route (shown as "Level 4" under each name there), and their mix, order or box in the other rooms. Teams still share one place in each room, as before.
