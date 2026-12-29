@@ -11,7 +11,7 @@
 // ---- Looks: a theme for the whole factory (chosen by the user on the home screen). This block is the same in every file. ----
 // The look is saved on its own (LOOK_KEY); nothing saved, or a look that's gone, is Everyday. A look can have words (swapped into
 // everything on the page, whenever it's written), titles (the two-part room names in the headers), outfits (extra felt layers
-// for the companions), people (extra characters: boss and helper say who's who) and a scene ("snow" or "moon": every board and the town become that
+// for the companions), neckwear (which of those go round the neck; the rest are hats), people (extra characters: boss and helper say who's who) and a scene ("snow" or "moon": every board and the town become that
 // place). stars gives the CSS a night sky (var(--stars)). Anything a look leaves out stays as it is.
 // Colours are CSS, under [data-look="..."] in each file. Rules, puzzles and saves never depend on the look.
 const LOOK_KEY = "contraption-workshop.look";
@@ -45,6 +45,7 @@ const LOOKS = {
     outfits: {
       guineapig: "santahat", unicorn: "redscarf", robot: "greenscarf", fox: "elfhat", puppy: "antlers", cat: "bell",
     },
+    neckwear: ["redscarf", "greenscarf", "bell"],
     layers: {
       santahat: [["<path d=\"M32 38 Q40 2 78 4 Q98 8 104 34 Q92 22 84 24 Q88 32 88 40 Z\" fill=\"#c9343b\"/>", true], ["<rect x=\"27\" y=\"32\" width=\"66\" height=\"14\" rx=\"7\" fill=\"#fbf7f0\"/>", true], ["<circle cx=\"104\" cy=\"36\" r=\"8\" fill=\"#fbf7f0\"/>", true]],
       elfhat: [["<path d=\"M36 40 Q44 12 74 -2 Q74 14 84 40 Z\" fill=\"#2f8a56\"/>", true], ["<path d=\"M32 34 H88 L82 46 L74 38 L67 47 L60 38 L53 47 L46 38 L38 46 Z\" fill=\"#c9343b\"/>", true], ["<circle cx=\"75\" cy=\"-1\" r=\"5\" fill=\"#f0c24a\" stroke=\"#a8791f\" stroke-width=\"1.5\"/>", false]],

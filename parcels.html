@@ -15,7 +15,7 @@
 // ---- Looks: a theme for the whole factory (chosen by the user on the home screen). This block is the same in every file. ----
 // The look is saved on its own (LOOK_KEY); nothing saved, or a look that's gone, is Everyday. A look can have words (swapped into
 // everything on the page, whenever it's written), titles (the two-part room names in the headers), outfits (extra felt layers
-// for the companions), people (extra characters: boss and helper say who's who) and a scene ("snow" or "moon": every board and the town become that
+// for the companions), neckwear (which of those go round the neck; the rest are hats), people (extra characters: boss and helper say who's who) and a scene ("snow" or "moon": every board and the town become that
 // place). stars gives the CSS a night sky (var(--stars)). Anything a look leaves out stays as it is.
 // Colours are CSS, under [data-look="..."] in each file. Rules, puzzles and saves never depend on the look.
 const LOOK_KEY = "contraption-workshop.look";
@@ -49,6 +49,7 @@ const LOOKS = {
     outfits: {
       guineapig: "santahat", unicorn: "redscarf", robot: "greenscarf", fox: "elfhat", puppy: "antlers", cat: "bell",
     },
+    neckwear: ["redscarf", "greenscarf", "bell"],
     layers: {
       santahat: [["<path d=\"M32 38 Q40 2 78 4 Q98 8 104 34 Q92 22 84 24 Q88 32 88 40 Z\" fill=\"#c9343b\"/>", true], ["<rect x=\"27\" y=\"32\" width=\"66\" height=\"14\" rx=\"7\" fill=\"#fbf7f0\"/>", true], ["<circle cx=\"104\" cy=\"36\" r=\"8\" fill=\"#fbf7f0\"/>", true]],
       elfhat: [["<path d=\"M36 40 Q44 12 74 -2 Q74 14 84 40 Z\" fill=\"#2f8a56\"/>", true], ["<path d=\"M32 34 H88 L82 46 L74 38 L67 47 L60 38 L53 47 L46 38 L38 46 Z\" fill=\"#c9343b\"/>", true], ["<circle cx=\"75\" cy=\"-1\" r=\"5\" fill=\"#f0c24a\" stroke=\"#a8791f\" stroke-width=\"1.5\"/>", false]],
@@ -498,11 +499,117 @@ const COMPANION_ART = {
   ],
 };
 
-function companionSVG(key, label) {
-  const layers = COMPANION_ART[key] || lookPeople[key];
+// ---- Dressing up (chosen by the user from a mock-up): each player's own colours, fur pattern, hair, hat, glasses and neckwear for
+// each companion, made in companions.html. This block is the same in every file that draws companions.
+// Saved in DRESS_KEY as { p1: { fox: design } }. A design holds only what was changed: fur, patch, pattern, patternCol, hair, hairCol,
+// hat, hatCol, glasses, glassesCol, neck, neckCol. Visual only: no puzzle or save depends on it.
+const DRESS_KEY = "contraption-workshop.companions";
+const DRESS_COLOURS = [["Snow", "#fbf7f0"], ["Yellow", "#f2c14e"], ["Sand", "#e3b57c"], ["Orange", "#e0803a"], ["Red", "#d0454a"], ["Pink", "#ec8abd"], ["Purple", "#a67bd6"],
+  ["Navy", "#3f51a0"], ["Blue", "#63a0dc"], ["Teal", "#3fb0a4"], ["Green", "#7cbf5e"], ["Brown", "#8a5a35"], ["Grey", "#9aa3b5"], ["Charcoal", "#6b6476"]];
+// For each companion: the layer that's the body, the colours that count as fur and patch, where the eyes are, and how far to lift hair and hats.
+const DRESS_BODY = {
+  guineapig: { body: 2, fur: ["#c9874a"], patch: ["#f7ecda"], eyes: [40, 80, 63], top: 0 },
+  unicorn: { body: 5, fur: ["#fbf7ff"], patch: ["#f6d6e8"], eyes: [46, 74, 63], top: -2 },
+  robot: { body: 4, fur: ["#8fb6cc"], patch: ["#5f7f96"], eyes: [46, 74, 62], top: 0 },
+  fox: { body: 4, fur: ["#e8792f"], patch: ["#fbf3e6"], eyes: [46, 74, 60], top: 0 },
+  puppy: { body: 0, fur: ["#e3b57c"], patch: ["#7e5132", "#c58a52"], eyes: [45, 75, 60], top: -5 },
+  cat: { body: 3, fur: ["#9aa3b5"], patch: ["#eef0f5"], eyes: [43, 77, 66], top: 0 },
+};
+// Each entry is [name, colour it starts in, c => felt layers like the companions']. tall hair is pressed down under a hat that covers it.
+const FUR_PATTERNS = {
+  spots: ["Spots", "#8a5a35", c => `<g fill="${c}"><circle cx="24" cy="58" r="6"/><circle cx="34" cy="43" r="5"/><circle cx="48" cy="38" r="6"/><circle cx="64" cy="47" r="4.5"/><circle cx="75" cy="37" r="6"/><circle cx="90" cy="47" r="6"/><circle cx="98" cy="63" r="5"/><circle cx="20" cy="76" r="5"/><circle cx="31" cy="92" r="6"/><circle cx="92" cy="80" r="6"/><circle cx="85" cy="96" r="5"/><circle cx="60" cy="31" r="3.5"/></g>`],
+  stripes: ["Stripes", "#8a5a35", c => `<path d="M54 24 L60 50 L66 24Z M40 26 L48 46 L51 24Z M80 26 L72 46 L69 24Z M10 56 L33 61 L10 66Z M10 72 L31 75 L10 82Z M12 88 L35 88 L18 98Z M110 56 L87 61 L110 66Z M110 72 L89 75 L110 82Z M108 88 L85 88 L102 98Z" fill="${c}"/>`],
+  patches: ["Patches", "#8a5a35", c => `<path d="M10 24 H52 Q60 44 50 56 Q54 72 38 74 Q26 82 10 70Z M112 66 Q98 60 92 72 Q78 78 84 92 Q80 104 92 112 H112Z M72 22 Q74 36 88 36 Q92 44 104 40 V22Z" fill="${c}"/>`],
+};
+const HAIR_STYLES = {
+  tuft: ["Tuft", "#8a5a35", c => [[`<path d="M44 40 Q36 24 47 13 Q50 21 56 23 Q54 9 66 2 Q65 14 70 21 Q77 14 85 17 Q76 26 77 40 Q60 31 44 40Z" fill="${c}"/>`, true]], true],
+  fringe: ["Fringe", "#6b6476", c => [[`<path d="M27 53 Q28 21 60 21 Q92 21 93 53 Q85 51 81 42 Q74 53 67 43 Q60 53 53 43 Q46 53 39 42 Q35 51 27 53Z" fill="${c}"/>`, true]]],
+  curls: ["Curls", "#e0803a", c => [[`<g fill="${c}"><circle cx="32" cy="42" r="10"/><circle cx="88" cy="42" r="10"/><circle cx="41" cy="29" r="12"/><circle cx="79" cy="29" r="12"/><circle cx="60" cy="23" r="14"/><circle cx="51" cy="37" r="9"/><circle cx="69" cy="37" r="9"/></g>`, true]], true],
+  spikes: ["Spikes", "#3fb0a4", c => [[`<path d="M42 42 L30 20 L45 25 L43 6 L55 18 L60 1 L66 18 L78 6 L76 25 L90 20 L78 42 Q60 32 42 42Z" fill="${c}"/>`, true]], true],
+  bunches: ["Bunches", "#f2c14e", c => [[`<path d="M26 40 Q4 30 4 56 Q4 74 14 82 Q24 66 28 50Z" fill="${c}"/>`, true], [`<path d="M94 40 Q116 30 116 56 Q116 74 106 82 Q96 66 92 50Z" fill="${c}"/>`, true],
+    [`<path d="M27 50 Q30 21 60 21 Q90 21 93 50 Q74 46 60 30 Q46 46 27 50Z" fill="${c}"/>`, true], [`<g fill="#fff" stroke="#1d2747" stroke-opacity=".3"><circle cx="26" cy="45" r="5.5"/><circle cx="94" cy="45" r="5.5"/></g>`, false]]],
+  long: ["Long", "#a67bd6", c => [[`<path d="M60 20 Q24 18 22 54 Q6 84 18 112 Q34 108 32 84 Q30 62 40 48 Q54 44 60 32 Q66 44 80 48 Q90 62 88 84 Q86 108 102 112 Q114 84 98 54 Q96 18 60 20Z" fill="${c}"/>`, true]]],
+};
+const starPath = (x, y, R, r) => "M" + Array.from({ length: 10 }, (_, i) => { const a = (i * 36 - 90) * Math.PI / 180, q = i % 2 ? r : R; return `${(x + q * Math.cos(a)).toFixed(1)} ${(y + q * Math.sin(a)).toFixed(1)}`; }).join("L") + "Z";
+const flowerAt = (x, y, c) => `<g fill="${c}">` + [0, 72, 144, 216, 288].map(a => `<circle cx="${(x + 5.5 * Math.cos(a * Math.PI / 180)).toFixed(1)}" cy="${(y + 5.5 * Math.sin(a * Math.PI / 180)).toFixed(1)}" r="4.4"/>`).join("") + `</g><circle cx="${x}" cy="${y}" r="3.2" fill="#f2c14e"/>`;
+const HATS = {   // the last value is true for a hat that sits over the hair (and over the robot's aerial)
+  party: ["Party hat", "#ec8abd", c => [[`<path d="M40 38 L62 5 L82 38 Q60 46 40 38Z" fill="${c}"/>`, true], [`<g fill="#fff"><circle cx="55" cy="31" r="3"/><circle cx="64" cy="20" r="2.6"/><circle cx="70" cy="33" r="3"/></g><circle cx="62" cy="5" r="5.5" fill="#fff" stroke="#1d2747" stroke-opacity=".3"/>`, false]], true],
+  crown: ["Crown", "#f2c14e", c => [[`<path d="M36 40 L32 12 L47 24 L60 6 L73 24 L88 12 L84 40 Q60 47 36 40Z" fill="${c}"/>`, true], [`<g stroke="#fff" stroke-width="1.2"><circle cx="60" cy="31" r="4.5" fill="#d64d8a"/><circle cx="46" cy="33" r="3.2" fill="#3d6fb5"/><circle cx="74" cy="33" r="3.2" fill="#3d6fb5"/></g>`, false]], true],
+  bow: ["Bow", "#d0454a", c => [[`<path d="M78 26 L56 12 Q52 28 58 40Z" fill="${c}"/>`, true], [`<path d="M78 26 L100 14 Q106 28 98 42Z" fill="${c}"/>`, true], [`<circle cx="78" cy="27" r="6" fill="${c}" stroke="#fff" stroke-opacity=".8" stroke-width="1.5"/>`, false]]],
+  flowers: ["Flowers", "#ec8abd", c => [[`<path d="M28 42 Q60 20 92 42 L90 49 Q60 28 30 49Z" fill="#5fa35a"/>`, true], [flowerAt(34, 41, c) + flowerAt(50, 32, "#fff") + flowerAt(70, 32, c) + flowerAt(86, 41, "#fff"), false]]],
+  woolly: ["Woolly hat", "#3fb0a4", c => [[`<path d="M27 42 Q26 9 60 9 Q94 9 93 42Z" fill="${c}"/>`, true], [`<rect x="23" y="35" width="74" height="13" rx="6.5" fill="#fbf3e0"/>`, true], [`<circle cx="60" cy="7" r="7.5" fill="#fbf3e0"/>`, true]], true],
+  headphones: ["Headphones", "#ec8abd", c => [[`<path d="M18 62 Q16 16 60 16 Q104 16 102 62" fill="none" stroke="#434868" stroke-width="6"/>`, false], [`<rect x="8" y="50" width="17" height="28" rx="8" fill="${c}"/>`, true], [`<rect x="95" y="50" width="17" height="28" rx="8" fill="${c}"/>`, true]]],
+};
+const GLASSES = {
+  round: ["Round glasses", "#3fb0a4", (c, [l, r, y]) => [[`<g fill="#fff" fill-opacity=".22" stroke="${c}" stroke-width="4"><circle cx="${l}" cy="${y}" r="12"/><circle cx="${r}" cy="${y}" r="12"/><path d="M${l + 12} ${y} Q60 ${y - 5} ${r - 12} ${y}" fill="none"/></g>`, false]]],
+  star: ["Star glasses", "#d0454a", (c, [l, r, y]) => [[`<path d="${starPath(l, y, 16, 9.5)}${starPath(r, y, 16, 9.5)}" fill="#fff" fill-opacity=".22" stroke="${c}" stroke-width="4" stroke-linejoin="round"/>`, false]]],
+};
+const NECKWEAR = {
+  scarf: ["Scarf", "#d0454a", c => [[`<path d="M28 98 Q60 114 92 98 L95 111 Q60 128 25 111Z" fill="${c}"/>`, true], [`<path d="M74 106 L93 102 L97 124 L80 125Z" fill="${c}"/>`, true]]],
+  bowtie: ["Bow tie", "#3f51a0", c => [[`<path d="M60 111 L38 100 V122Z M60 111 L82 100 V122Z" fill="${c}"/>`, true], [`<circle cx="60" cy="111" r="5.5" fill="${c}" stroke="#fff" stroke-opacity=".8" stroke-width="1.5"/>`, false]]],
+  bandana: ["Bandana", "#63a0dc", c => [[`<path d="M28 98 Q60 111 92 98 L62 125Z" fill="${c}"/>`, true], [`<g fill="#fff"><circle cx="48" cy="109" r="2.4"/><circle cx="62" cy="112" r="2.4"/><circle cx="75" cy="108" r="2.4"/></g>`, false]]],
+  medal: ["Medal", "#3f51a0", c => [[`<path d="M34 98 L60 114 L86 98" fill="none" stroke="${c}" stroke-width="6"/><circle cx="60" cy="115" r="9.5" fill="#f2c14e" stroke="#a8791f" stroke-width="2"/><path d="${starPath(60, 115, 6, 2.8)}" fill="#fff"/>`, false]]],
+};
+const dressPick = (set, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(set, k) ? set[k] : null;
+const dressCol = c => DRESS_COLOURS.some(([, hex]) => hex === c) ? c : "";   // only colours from the list are ever drawn
+const readShared = k => { try { const v = JSON.parse(localStorage.getItem(k)); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
+function designOf(id, key) { const mine = readShared(DRESS_KEY)[id], d = mine && mine[key]; return d && typeof d === "object" ? d : null; }
+// A companion as a customer: dressed by the first player who's playing with it, or plain if nobody is.
+function customerDesign(key) {
+  const s = readShared("contraption-workshop.players"), n = [1, 2, 3, 4, 5].includes(s.count) ? s.count : 0;
+  for (let i = 1; i <= n; i++) { const p = s.players && s.players["p" + i]; if (p && p.companion === key) { const d = designOf("p" + i, key); if (d) return d; } }
+  return null;
+}
+let dressClips = 0;
+// The layers of a dressed-up companion. A theme's outfit goes on too (chosen by the user): it only replaces what it would clash with,
+// so a theme hat takes the place of a hat and a theme scarf the place of neckwear. Colours, hair and glasses always stay.
+function dressedLayers(key, d, outfit) {
+  const B = DRESS_BODY[key], swap = (l, from, to) => { if (to) for (const f of from) l[0] = l[0].split(f).join(to); };
+  let L = COMPANION_ART[key].map(l => l.slice());
+  const themeNeck = outfit.length > 0 && (LOOK.neckwear || []).includes(LOOK.outfits[key]), themeHat = outfit.length > 0 && !themeNeck;
+  const hair = dressPick(HAIR_STYLES, d.hair), hat = !themeHat && dressPick(HATS, d.hat), neck = !themeNeck && dressPick(NECKWEAR, d.neck);
+  const glasses = dressPick(GLASSES, d.glasses), pattern = dressPick(FUR_PATTERNS, d.pattern), up = l => [`<g transform="translate(0 ${B.top})">${l[0]}</g>`, l[1]];
+  const body = L[B.body][0], horn = key === "unicorn" ? [L[6], L[7]] : [], drop = new Set(), covers = (hat && hat[3]) || themeHat;
+  const mane = key === "unicorn" ? [0, 1, 8] : [];   // the unicorn's own hair, until it has a style
+  if (hair) mane.forEach(i => drop.add(i));
+  if (key === "robot" && (hair || (hat && hat[3]))) [0, 1].forEach(i => drop.add(i));   // the aerial would poke through
+  if (key === "cat" && pattern) drop.add(4);   // its own stripes
+  L.forEach((l, i) => {
+    if (mane.includes(i)) return swap(l, ["#b48be8", "#f28dc0", "#7fc8f0"], dressCol(d.hairCol));
+    swap(l, B.fur, dressCol(d.fur)); swap(l, B.patch, dressCol(d.patch));
+  });
+  // The fox's eyes are thin dark lines, so they turn pale on dark fur.
+  if (key === "fox" && ["#3f51a0", "#6b6476", "#8a5a35"].includes(d.fur) && d.pattern !== "patches") for (const i of [7, 8]) swap(L[i], ["#3b2a22"], "#fbf3e6");
+  L = L.flatMap((l, i) => {
+    if (drop.has(i)) return [];
+    if (i !== B.body || !pattern) return [l];
+    const id = "cw-fur" + ++dressClips;
+    return [l, [`<clipPath id="${id}">${body.replace(" ", ` transform="translate(60 68) scale(.95) translate(-60 -68)" `)}</clipPath><g clip-path="url(#${id})">${pattern[2](dressCol(d.patternCol) || pattern[1])}</g>`, false]];
+  });
+  if (hair) {
+    const h = hair[2](dressCol(d.hairCol) || hair[1]);
+    L.push(...h.map(l => covers && hair[3] ? [`<g transform="translate(0 17) scale(1 .6)">${l[0]}</g>`, l[1]] : l).map(up), ...horn);
+  }
+  if (neck) L.push(...neck[2](dressCol(d.neckCol) || neck[1]));
+  if (glasses) L.push(...glasses[2](dressCol(d.glassesCol) || glasses[1], B.eyes));
+  if (hat) {
+    const side = key === "unicorn" && d.hat === "party" ? l => [`<g transform="translate(21 4) rotate(24 60 40)">${l[0]}</g>`, l[1]] : l => l;   // beside the horn
+    L.push(...hat[2](dressCol(d.hatCol) || hat[1]).map(side).map(up));
+    if (key === "unicorn" && d.hat !== "party") L.push(...horn);
+  }
+  return [...L, ...outfit];
+}
+
+// who: a player ("p1") for that player's own companion; a design, to show just that (no theme outfit); left out for a customer.
+function companionSVG(key, label, who) {
+  let layers = lookPeople[key];
+  if (COMPANION_ART[key]) {
+    const d = who && typeof who === "object" ? who : who ? designOf(who, key) : customerDesign(key), outfit = who && typeof who === "object" ? [] : outfitOf(key);
+    layers = d ? dressedLayers(key, d, outfit) : [...COMPANION_ART[key], ...outfit];
+  }
   if (!layers) return "";
   let body = "", inEyes = false;
-  for (const [el, felt, eye] of [...layers, ...outfitOf(key)]) {
+  for (const [el, felt, eye] of layers) {
     if (eye && !inEyes) body += `<g class="eyes"><g class="lid">`;
     else if (!eye && inEyes) body += `</g></g>`;
     inEyes = !!eye;
@@ -1272,7 +1379,7 @@ function renderPlayers() {
     level.append(pressBtn("Kid", !p.grown, null, () => { p.grown = false; renderPlayers(); }), pressBtn("Grown-up", p.grown, null, () => { p.grown = true; renderPlayers(); }));
     const comps = document.createElement("div"); comps.className = "picks"; comps.setAttribute("role", "group"); comps.setAttribute("aria-label", `Player ${i}'s companion`);
     for (const k of Object.keys(COMPANION_NAMES)) {
-      const b = pressBtn(companionSVG(k), p.companion === k, COMPANION_NAMES[k], () => { p.companion = k; renderPlayers(); });
+      const b = pressBtn(companionSVG(k, "", id), p.companion === k, COMPANION_NAMES[k], () => { p.companion = k; renderPlayers(); });
       b.className = "comp"; comps.appendChild(b);
     }
     row.append(inp, level, comps); rows.appendChild(row);
